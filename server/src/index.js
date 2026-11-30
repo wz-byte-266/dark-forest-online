@@ -1,0 +1,292 @@
+import express from 'express';
+import http from 'http';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
+import { Server } from 'socket.io';
+import cors from 'cors';
+
+import { STAR_ADJACENCY, STAR_METADATA } from './constants.js';
+import {
+  getOrCreateRoom,
+  joinRoom,
+  disconnectSocket,
+  findClientBySocket,
+  addChatMessage,
+  startGame,
+  resetGame,
+  advanceTurn,
+  resolveStrike,
+  swapCards,
+  discardCard,
+  playCard,
+  playerRenameSelf,
+  demolishBuilding,
+  respondBroadcast,
+  selectBroadcastResponder,
+  respondDeterrence,
+  gmAdjustEnergy,
+  gmForceDraw,
+  gmForceDiscard,
+  gmToggleEliminate,
+  gmSwitchRole,
+  gmRenameUser,
+  gmHandleApproval,
+  gmToggleApproval,
+  gmChangePassword,
+  gmEndGame,
+  getClientView,
+} from './gameState.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, name: 'Dark Forest Online' });
+});
+
+app.get('/api/map', (_req, res) => {
+  res.json({
+    stars: STAR_METADATA,
+    adjacency: STAR_ADJACENCY,
+  });
+});
+
+// 如果前端已构建，由 Express 直接托管静态资源（方便单端口一键启动与局域网手机访问）
+const clientDistPath = path.resolve(__dirname, '../../client/dist');
+if (fs.existsSync(clientDistPath)) {
+  app.use(express.static(clientDistPath));
+  app.get('*', (_req, res) => {
+    res.sendFile(path.join(clientDistPath, 'index.html'));
+  });
+}
+
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: {
+    origin: '*',
+    methods: ['GET', 'POST'],
+  },
+});
+
+const socketToRoom = new Map();
+
+function broadcastRoomState(room) {
+  if (room.host && room.host.connected && room.host.socketId) {
+    io.to(room.host.socketId).emit(
+      'state_update',
+      getClientView(room, { role: 'host', id: room.host.id, nickname: room.host.nickname })
+    );
+  }
+  for (const p of room.players) {
+    if (p.connected && p.socketId) {
+      io.to(p.socketId).emit(
+        'state_update',
+        getClientView(room, { role: 'player', id: p.id, nickname: p.nickname })
+      );
+    }
+  }
+  for (const s of room.spectators) {
+    if (s.connected && s.socketId) {
+      io.to(s.socketId).emit(
+        'state_update',
+        getClientView(room, { role: 'spectator', id: s.id, nickname: s.nickname })
+      );
+    }
+  }
+}
+
+io.on('connection', (socket) => {
+  socket.on('join_room', ({ roomId = 'default', sessionId, nickname, role, password }, cb) => {
+    const cleanRoomId = (roomId || 'default').trim() || 'default';
+    const room = getOrCreateRoom(cleanRoomId);
+    const res = joinRoom(room, {
+      socketId: socket.id,
+      sessionId,
+      nickname,
+      role,
+      password,
+    });
+
+    if (res.error) {
+      if (cb) cb({ error: res.error });
+      return;
+    }
+
+    socketToRoom.set(socket.id, cleanRoomId);
+    socket.join(cleanRoomId);
+
+    if (res.pendingApproval) {
+      // 仅通知主持人更新待审批列表
+      if (room.host && room.host.connected && room.host.socketId) {
+        io.to(room.host.socketId).emit(
+          'state_update',
+          getClientView(room, { role: 'host', id: room.host.id, nickname: room.host.nickname })
+        );
+      }
+      if (cb) {
+        cb({
+          ok: true,
+          pendingApproval: true,
+          requestId: res.request.id,
+        });
+      }
+      return;
+    }
+
+    broadcastRoomState(room);
+    if (cb) {
+      cb({
+        ok: true,
+        role: res.role,
+        forcedSpectator: res.forcedSpectator,
+        reconnected: res.reconnected,
+      });
+    }
+  });
+
+  socket.on('cancel_join_request', () => {
+    const roomId = socketToRoom.get(socket.id);
+    if (!roomId) return;
+    const room = getOrCreateRoom(roomId);
+    const idx = room.pendingRequests.findIndex((r) => r.socketId === socket.id);
+    if (idx !== -1) {
+      room.pendingRequests.splice(idx, 1);
+      socketToRoom.delete(socket.id);
+      if (room.host && room.host.connected && room.host.socketId) {
+        io.to(room.host.socketId).emit(
+          'state_update',
+          getClientView(room, { role: 'host', id: room.host.id, nickname: room.host.nickname })
+        );
+      }
+    }
+  });
+
+  socket.on('chat_message', ({ text, imageUrl, asDanmaku }, cb) => {
+    const roomId = socketToRoom.get(socket.id);
+    if (!roomId) return;
+    const room = getOrCreateRoom(roomId);
+    const client = findClientBySocket(room, socket.id);
+    if (!client) return;
+
+    const cleanText = (text || '').trim().slice(0, 300);
+    const safeImage =
+      typeof imageUrl === 'string' && /^https:\/\/i\.postimg\.cc\/[a-zA-Z0-9_.\-/]+$/.test(imageUrl)
+        ? imageUrl
+        : null;
+
+    if (!cleanText && !safeImage) {
+      if (cb) cb({ error: '消息内容无效' });
+      return;
+    }
+
+    const isHostDanmaku = client.role === 'host' && Boolean(asDanmaku) && Boolean(cleanText);
+    addChatMessage(room, {
+      senderName: client.entity.nickname,
+      senderRole: client.role,
+      text: isHostDanmaku ? `📢 [主持人] ${client.entity.nickname}: ${cleanText}` : cleanText,
+      imageUrl: safeImage,
+      type: isHostDanmaku ? 'alert' : 'chat',
+    });
+    broadcastRoomState(room);
+    if (cb) cb({ ok: true });
+  });
+
+  // ===== 主持人控制 =====
+  const withHost = (handler) => (payload = {}, cb) => {
+    const roomId = socketToRoom.get(socket.id);
+    if (!roomId) return cb && cb({ error: '未加入房间' });
+    const room = getOrCreateRoom(roomId);
+    const client = findClientBySocket(room, socket.id);
+    if (!client || client.role !== 'host') {
+      return cb && cb({ error: '仅主持人可执行此操作' });
+    }
+    const res = handler(room, payload);
+    if (res?.error) return cb && cb({ error: res.error });
+    broadcastRoomState(room);
+    if (cb) cb({ ok: true });
+  };
+
+  socket.on('gm_start_game', withHost((room) => startGame(room)));
+  socket.on('gm_next_turn', withHost((room) => advanceTurn(room)));
+  socket.on('gm_resolve_strike', withHost((room, { strikeId }) => resolveStrike(room, strikeId)));
+  socket.on('gm_end_game', withHost((room) => gmEndGame(room)));
+  socket.on('gm_reset_game', withHost((room) => resetGame(room)));
+  socket.on('gm_adjust_energy', withHost((room, { playerId, delta }) => gmAdjustEnergy(room, playerId, delta)));
+  socket.on('gm_force_draw', withHost((room, { playerId, count }) => gmForceDraw(room, playerId, count)));
+  socket.on('gm_force_discard', withHost((room, { playerId, cardId }) => gmForceDiscard(room, playerId, cardId)));
+  socket.on('gm_toggle_eliminate', withHost((room, { playerId }) => gmToggleEliminate(room, playerId)));
+  socket.on('gm_switch_role', withHost((room, { targetId, targetRole }) => gmSwitchRole(room, targetId, targetRole)));
+  socket.on('gm_rename_user', withHost((room, { targetId, newNickname }) => gmRenameUser(room, targetId, newNickname)));
+  socket.on('gm_toggle_approval', withHost((room) => gmToggleApproval(room)));
+  socket.on('gm_change_password', withHost((room, { newPassword }) => gmChangePassword(room, newPassword)));
+  socket.on('gm_handle_approval', ({ requestId, approve }, cb) => {
+    const roomId = socketToRoom.get(socket.id);
+    if (!roomId) return cb && cb({ error: '未加入房间' });
+    const room = getOrCreateRoom(roomId);
+    const client = findClientBySocket(room, socket.id);
+    if (!client || client.role !== 'host') {
+      return cb && cb({ error: '仅主持人可执行此操作' });
+    }
+    const res = gmHandleApproval(room, requestId, Boolean(approve));
+    if (res?.error) return cb && cb({ error: res.error });
+
+    if (res.targetSocketId) {
+      io.to(res.targetSocketId).emit('approval_result', {
+        approved: res.approved,
+        forcedSpectator: res.forcedSpectator,
+        reason: res.approved ? null : '主持人拒绝了你的入房申请',
+      });
+    }
+    broadcastRoomState(room);
+    if (cb) cb({ ok: true });
+  });
+
+  // ===== 玩家操作 =====
+  const withPlayer = (handler) => (payload = {}, cb) => {
+    const roomId = socketToRoom.get(socket.id);
+    if (!roomId) return cb && cb({ error: '未加入房间' });
+    const room = getOrCreateRoom(roomId);
+    const client = findClientBySocket(room, socket.id);
+    if (!client || client.role !== 'player') {
+      return cb && cb({ error: '仅玩家可执行此操作' });
+    }
+    const res = handler(room, client.entity, payload);
+    if (res?.error) return cb && cb({ error: res.error });
+    broadcastRoomState(room);
+    if (cb) cb({ ok: true });
+  };
+
+  socket.on('player_swap_cards', withPlayer((room, p, { cardIds }) => swapCards(room, p.id, cardIds)));
+  socket.on('player_discard_card', withPlayer((room, p, { cardId }) => discardCard(room, p.id, cardId)));
+  socket.on('player_play_card', withPlayer((room, p, { cardId, targetStar }) => playCard(room, p.id, cardId, targetStar)));
+  socket.on('player_rename_self', withPlayer((room, p, { newNickname }) => playerRenameSelf(room, p.id, newNickname)));
+  socket.on('player_demolish_building', withPlayer((room, p, { buildingId }) => demolishBuilding(room, p.id, buildingId)));
+  socket.on('player_end_turn', withPlayer((room, p) => {
+    const current = room.players[room.currentTurnIndex];
+    if (!current || current.id !== p.id) return { error: '不是你的回合' };
+    if (room.phase !== 'action') return { error: '请先完成当前交互事件' };
+    return advanceTurn(room);
+  }));
+  socket.on('player_respond_broadcast', withPlayer((room, p, payload) => respondBroadcast(room, p.id, payload)));
+  socket.on('player_select_broadcast_responder', withPlayer((room, p, { responderId }) => selectBroadcastResponder(room, p.id, responderId)));
+  socket.on('player_respond_deterrence', withPlayer((room, p, payload) => respondDeterrence(room, p.id, payload)));
+
+  socket.on('disconnect', () => {
+    const roomId = socketToRoom.get(socket.id);
+    if (!roomId) return;
+    const room = getOrCreateRoom(roomId);
+    disconnectSocket(room, socket.id);
+    socketToRoom.delete(socket.id);
+    broadcastRoomState(room);
+  });
+});
+
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`🌌 代号：黑暗森林 服务端已启动: http://localhost:${PORT}`);
+});

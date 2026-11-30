@@ -1,0 +1,1610 @@
+import {
+  GM_PASSWORD,
+  STAR_METADATA,
+  createFullDeck,
+  shuffleArray,
+} from './constants.js';
+import { getShortestDistance, getStarsWithinRange } from './mapUtils.js';
+
+const rooms = new Map();
+export const MAX_DISCARD_PER_TURN = 2;
+
+export function getOrCreateRoom(roomId = 'default') {
+  if (!rooms.has(roomId)) {
+    rooms.set(roomId, {
+      roomId,
+      status: 'waiting', // 'waiting' | 'playing' | 'ended'
+      phase: 'action', // 'action' | 'broadcast_response' | 'broadcast_select' | 'deterrence_defender' | 'deterrence_attacker'
+      host: null, // { id, sessionId, nickname, socketId, connected }
+      players: [], // [{ id, sessionId, nickname, socketId, connected, starId, energy, hand, buildings, revealedBroadcasts, alive }]
+      spectators: [], // [{ id, sessionId, nickname, socketId, connected }]
+      deck: [],
+      discardPile: [],
+      destroyedStars: [], // 恒星被毁灭的星系 ID
+      clearedStars: [], // 降维打击彻底清除的星系 ID
+      inTransitStrikes: [], // [{ id, attackerId, attackerName, cardName, levelValue, strikeType, targetStar, totalDistance, remainingRounds }]
+      currentTurnIndex: 0,
+      roundNumber: 1,
+      turnActionMode: null, // null | 'swap' | 'play'
+      cardsPlayedThisTurn: 0,
+      discardsThisTurn: 0,
+      pendingBroadcast: null,
+      pendingDeterrence: null,
+      winnerInfo: null,
+      gmPassword: GM_PASSWORD,
+      requireApproval: true,
+      pendingRequests: [], // [{ id, sessionId, nickname, role, socketId, requestedAt }]
+      chatMessages: [], // [{ id, senderName, senderRole, text, type, timestamp }]
+    });
+  }
+  return rooms.get(roomId);
+}
+
+export function addChatMessage(room, { senderName, senderRole, text = '', imageUrl = null, type = 'chat' }) {
+  const msg = {
+    id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    senderName,
+    senderRole,
+    text,
+    imageUrl,
+    type, // 'chat' | 'system' | 'alert'
+    timestamp: Date.now(),
+  };
+  room.chatMessages.push(msg);
+  if (room.chatMessages.length > 200) {
+    room.chatMessages.shift();
+  }
+  return msg;
+}
+
+export function findClientBySocket(room, socketId) {
+  if (room.host && room.host.socketId === socketId) {
+    return { role: 'host', entity: room.host };
+  }
+  const p = room.players.find((x) => x.socketId === socketId);
+  if (p) return { role: 'player', entity: p };
+  const s = room.spectators.find((x) => x.socketId === socketId);
+  if (s) return { role: 'spectator', entity: s };
+  return null;
+}
+
+export function findClientBySession(room, sessionId) {
+  if (!sessionId) return null;
+  if (room.host && room.host.sessionId === sessionId) {
+    return { role: 'host', entity: room.host };
+  }
+  const p = room.players.find((x) => x.sessionId === sessionId);
+  if (p) return { role: 'player', entity: p };
+  const s = room.spectators.find((x) => x.sessionId === sessionId);
+  if (s) return { role: 'spectator', entity: s };
+  return null;
+}
+
+const SAFE_ID_REGEX = /^[a-zA-Z0-9_\-\u4e00-\u9fa5]{1,16}$/;
+
+export function validateUserId(rawName) {
+  if (typeof rawName !== 'string' || rawName.length === 0) {
+    return { error: '请输入用户 ID（昵称）' };
+  }
+  if (/\s/.test(rawName)) {
+    return { error: '用户 ID 不可包含空格或空白字符' };
+  }
+  if (rawName.length > 16) {
+    return { error: '用户 ID 长度不能超过 16 个字符' };
+  }
+  if (!SAFE_ID_REGEX.test(rawName)) {
+    return { error: '用户 ID 仅支持中文、字母、数字、下划线(_)和短横线(-)，禁止特殊/攻击字符' };
+  }
+  return { ok: true, id: rawName };
+}
+
+export function isUserIdTaken(
+  room,
+  candidateId,
+  excludeSessionId = null,
+  excludeEntityId = null,
+  ignoreOffline = false
+) {
+  const lower = candidateId.toLowerCase();
+  if (
+    room.host &&
+    room.host.sessionId !== excludeSessionId &&
+    room.host.id !== excludeEntityId &&
+    (!ignoreOffline || room.host.connected) &&
+    room.host.nickname.toLowerCase() === lower
+  ) {
+    return true;
+  }
+  for (const p of room.players) {
+    if (p.sessionId === excludeSessionId || p.id === excludeEntityId) continue;
+    if (ignoreOffline && !p.connected) continue;
+    if (p.nickname.toLowerCase() === lower) return true;
+  }
+  for (const s of room.spectators) {
+    if (s.sessionId === excludeSessionId || s.id === excludeEntityId) continue;
+    if (ignoreOffline && !s.connected) continue;
+    if (s.nickname.toLowerCase() === lower) return true;
+  }
+  for (const r of room.pendingRequests) {
+    if (r.sessionId === excludeSessionId || r.id === excludeEntityId) continue;
+    if (r.nickname.toLowerCase() === lower) return true;
+  }
+  return false;
+}
+
+function findOfflineUserByNickname(room, nickname) {
+  const lower = nickname.toLowerCase();
+  const p = room.players.find((x) => !x.connected && x.nickname.toLowerCase() === lower);
+  if (p) return { role: 'player', entity: p };
+  const s = room.spectators.find((x) => !x.connected && x.nickname.toLowerCase() === lower);
+  if (s) return { role: 'spectator', entity: s };
+  return null;
+}
+
+export function joinRoom(room, { socketId, sessionId, nickname, role, password }) {
+  const validation = validateUserId(nickname);
+  if (validation.error) {
+    return { error: validation.error };
+  }
+  const cleanName = validation.id;
+
+  // 1. 检查断线重连（同 sessionId，且必须身份与昵称匹配，防止同浏览器测试串号）
+  const existing = findClientBySession(room, sessionId);
+  if (
+    existing &&
+    existing.role === role &&
+    existing.entity.nickname.toLowerCase() === cleanName.toLowerCase()
+  ) {
+    if (role === 'host' && password !== room.gmPassword) {
+      return { error: '主持人密码错误' };
+    }
+    existing.entity.socketId = socketId;
+    existing.entity.connected = true;
+    addChatMessage(room, {
+      senderName: '系统',
+      senderRole: 'system',
+      text: `${existing.entity.nickname} 重新连接了房间`,
+      type: 'system',
+    });
+    return { role: existing.role, entity: existing.entity, reconnected: true };
+  }
+
+  // 检查是否与在线用户或待审批用户重名（允许接管已掉线的同名账号）
+  if (isUserIdTaken(room, cleanName, sessionId, null, true)) {
+    return { error: `用户 ID "${cleanName}" 当前在线或已被占用，请使用其他 ID` };
+  }
+
+  // 2. 主持人加入校验
+  if (role === 'host') {
+    if (password !== room.gmPassword) {
+      return { error: '主持人密码错误' };
+    }
+    if (room.host && room.host.connected) {
+      return { error: '当前房间已存在主持人（限1人）' };
+    }
+    const hostEntity = {
+      id: room.host ? room.host.id : `host_${Date.now()}`,
+      sessionId,
+      nickname: cleanName,
+      socketId,
+      connected: true,
+    };
+    room.host = hostEntity;
+    addChatMessage(room, {
+      senderName: '系统',
+      senderRole: 'system',
+      text: `主持人【${cleanName}】进入房间`,
+      type: 'system',
+    });
+    return { role: 'host', entity: hostEntity };
+  }
+
+  // 3. 若开启了入房审批制，非主持人需先提交申请由主持人同意
+  if (room.requireApproval) {
+    const existingReq = room.pendingRequests.find((r) => r.sessionId === sessionId);
+    if (existingReq) {
+      existingReq.socketId = socketId;
+      existingReq.nickname = cleanName;
+      existingReq.role = role === 'player' ? 'player' : 'spectator';
+      return { pendingApproval: true, request: existingReq };
+    }
+    if (room.pendingRequests.length >= 30) {
+      return { error: '当前待审批申请过多，请稍后再试' };
+    }
+    const reqObj = {
+      id: `req_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      sessionId,
+      nickname: cleanName,
+      role: role === 'player' ? 'player' : 'spectator',
+      socketId,
+      requestedAt: Date.now(),
+    };
+    room.pendingRequests.push(reqObj);
+    return { pendingApproval: true, request: reqObj };
+  }
+
+  return admitUserToRoom(room, { socketId, sessionId, nickname: cleanName, role });
+}
+
+export function admitUserToRoom(room, { socketId, sessionId, nickname, role }) {
+  // 若存在同名已掉线用户，直接接管该座位（保留手牌、坐标、能量等状态）
+  const offlineSameName = findOfflineUserByNickname(room, nickname);
+  if (offlineSameName) {
+    offlineSameName.entity.socketId = socketId;
+    offlineSameName.entity.sessionId = sessionId;
+    offlineSameName.entity.connected = true;
+    addChatMessage(room, {
+      senderName: '系统',
+      senderRole: 'system',
+      text: `${offlineSameName.entity.nickname} 断线重连（已接管原席位）`,
+      type: 'system',
+    });
+    return { role: offlineSameName.role, entity: offlineSameName.entity, reconnected: true };
+  }
+  // 若游戏已开始或满员，新加入的玩家只能作为观众
+  let actualRole = role;
+  let forcedSpectator = false;
+  if (actualRole === 'player' && room.status !== 'waiting') {
+    actualRole = 'spectator';
+    forcedSpectator = true;
+  }
+  if (actualRole === 'player' && room.players.length >= 9) {
+    actualRole = 'spectator';
+    forcedSpectator = true;
+  }
+
+  if (actualRole === 'player') {
+    const playerEntity = {
+      id: `p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      sessionId,
+      nickname,
+      socketId,
+      connected: true,
+      starId: null,
+      energy: 3,
+      hand: [],
+      buildings: [],
+      revealedBroadcasts: [],
+      alive: true,
+    };
+    room.players.push(playerEntity);
+    addChatMessage(room, {
+      senderName: '系统',
+      senderRole: 'system',
+      text: `玩家【${nickname}】加入了游戏（当前 ${room.players.length} 名玩家）`,
+      type: 'system',
+    });
+    return { role: 'player', entity: playerEntity };
+  }
+
+  const specEntity = {
+    id: `spec_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    sessionId,
+    nickname,
+    socketId,
+    connected: true,
+  };
+  room.spectators.push(specEntity);
+  addChatMessage(room, {
+    senderName: '系统',
+    senderRole: 'system',
+    text: forcedSpectator
+      ? `【${nickname}】进入房间（对局已开始或已满员，自动转为观众）`
+      : `观众【${nickname}】进入房间`,
+    type: 'system',
+  });
+  return { role: 'spectator', entity: specEntity, forcedSpectator };
+}
+
+export function disconnectSocket(room, socketId) {
+  const reqIdx = room.pendingRequests.findIndex((r) => r.socketId === socketId);
+  if (reqIdx !== -1) {
+    room.pendingRequests.splice(reqIdx, 1);
+  }
+  const found = findClientBySocket(room, socketId);
+  if (!found) return;
+  found.entity.connected = false;
+  // 游戏未开始时，断线的观众或玩家可以直接保留或清理，这里保留以支持断线重连
+  addChatMessage(room, {
+    senderName: '系统',
+    senderRole: 'system',
+    text: `${found.entity.nickname} 暂时断开连接`,
+    type: 'system',
+  });
+}
+
+// 补牌逻辑（含牌堆不足时重洗弃牌堆与玩家面前已翻开的广播牌）
+export function drawCards(room, player, count) {
+  const drawn = [];
+  for (let i = 0; i < count; i++) {
+    if (room.deck.length === 0) {
+      const recycled = [...room.discardPile];
+      room.discardPile = [];
+      for (const p of room.players) {
+        if (p.revealedBroadcasts.length > 0) {
+          recycled.push(...p.revealedBroadcasts);
+          p.revealedBroadcasts = [];
+        }
+      }
+      if (recycled.length === 0) {
+        break;
+      }
+      room.deck = shuffleArray(recycled);
+      addChatMessage(room, {
+        senderName: '系统',
+        senderRole: 'system',
+        text: `牌堆已空，已将弃牌堆与桌面广播牌共 ${room.deck.length} 张重新洗入牌堆。`,
+        type: 'system',
+      });
+    }
+    const card = room.deck.pop();
+    if (card) {
+      player.hand.push(card);
+      drawn.push(card);
+    }
+  }
+  return drawn;
+}
+
+export function startGame(room) {
+  if (room.players.length < 3 || room.players.length > 9) {
+    return { error: `需要 3~9 名玩家才能开始游戏（当前 ${room.players.length} 人）` };
+  }
+
+  const stars = shuffleArray([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  room.deck = shuffleArray(createFullDeck());
+  room.discardPile = [];
+  room.destroyedStars = [];
+  room.clearedStars = [];
+  room.inTransitStrikes = [];
+  room.pendingBroadcast = null;
+  room.pendingDeterrence = null;
+  room.winnerInfo = null;
+  room.status = 'playing';
+  room.phase = 'action';
+  room.roundNumber = 1;
+  room.currentTurnIndex = 0;
+  room.turnActionMode = null;
+  room.cardsPlayedThisTurn = 0;
+  room.discardsThisTurn = 0;
+
+  room.players.forEach((p, idx) => {
+    p.starId = stars[idx];
+    p.energy = 3;
+    p.hand = [];
+    p.buildings = [];
+    p.revealedBroadcasts = [];
+    p.alive = true;
+    drawCards(room, p, 4);
+  });
+
+  const firstPlayer = room.players[0];
+  firstPlayer.energy += 1;
+  addChatMessage(room, {
+    senderName: '系统',
+    senderRole: 'system',
+    text: `🌌 游戏开始！每位玩家初始 4 张手牌、3 点能量。第 1 轮：轮到【${firstPlayer.nickname}】行动（能量 +1，当前 ${firstPlayer.energy}）！`,
+    type: 'alert',
+  });
+  return { ok: true };
+}
+
+export function resetGame(room) {
+  room.status = 'waiting';
+  room.phase = 'action';
+  room.deck = [];
+  room.discardPile = [];
+  room.destroyedStars = [];
+  room.clearedStars = [];
+  room.inTransitStrikes = [];
+  room.pendingBroadcast = null;
+  room.pendingDeterrence = null;
+  room.winnerInfo = null;
+  room.currentTurnIndex = 0;
+  room.roundNumber = 1;
+  room.turnActionMode = null;
+  room.cardsPlayedThisTurn = 0;
+  room.discardsThisTurn = 0;
+
+  for (const p of room.players) {
+    p.starId = null;
+    p.energy = 3;
+    p.hand = [];
+    p.buildings = [];
+    p.revealedBroadcasts = [];
+    p.alive = true;
+  }
+
+  addChatMessage(room, {
+    senderName: '系统',
+    senderRole: 'system',
+    text: '主持人重置了对局，回到等待大厅。',
+    type: 'system',
+  });
+  return { ok: true };
+}
+
+function getCurrentPlayer(room) {
+  return room.players[room.currentTurnIndex] || null;
+}
+
+function checkVictoryCondition(room) {
+  const alivePlayers = room.players.filter((p) => p.alive);
+  if (room.status === 'playing' && alivePlayers.length === 1) {
+    const winner = alivePlayers[0];
+    // 若仍有飞向最后幸存者母星的在途打击未结算，则暂缓终局判定（等待是否同归于尽）
+    const hasIncomingOnSurvivor = room.inTransitStrikes.some(
+      (s) => s.targetStar === winner.starId
+    );
+    if (hasIncomingOnSurvivor) {
+      return false;
+    }
+
+    room.status = 'ended';
+    room.winnerInfo = {
+      type: 'solo',
+      winners: [{ id: winner.id, nickname: winner.nickname, starId: winner.starId }],
+      message: `🏆 黑暗森林法则最终幸存者：【${winner.nickname}】获胜！`,
+    };
+    addChatMessage(room, {
+      senderName: '系统',
+      senderRole: 'system',
+      text: room.winnerInfo.message,
+      type: 'alert',
+    });
+    return true;
+  }
+  if (room.status === 'playing' && alivePlayers.length === 0) {
+    room.status = 'ended';
+    room.winnerInfo = {
+      type: 'eternal_darkness',
+      winners: [],
+      message: '🌌 达成结局【永恒黑暗】：所有文明均已覆灭，无玩家存活！',
+    };
+    addChatMessage(room, {
+      senderName: '系统',
+      senderRole: 'system',
+      text: room.winnerInfo.message,
+      type: 'alert',
+    });
+    return true;
+  }
+  return false;
+}
+
+export function resolveStrike(room, strikeId) {
+  const idx = room.inTransitStrikes.findIndex((s) => s.id === strikeId);
+  if (idx === -1) return { error: '未找到该在途打击' };
+  const strike = room.inTransitStrikes[idx];
+  room.inTransitStrikes.splice(idx, 1);
+
+  const targetStar = strike.targetStar;
+  const attacker = room.players.find((p) => p.id === strike.attackerId);
+  const victims = room.players.filter((p) => p.alive && p.starId === targetStar);
+
+  if (room.clearedStars.includes(targetStar)) {
+    addChatMessage(room, {
+      senderName: '系统',
+      senderRole: 'system',
+      text: `💥 【${strike.cardName}】（${strike.attackerName} 发射）抵达已被降维清除的 ${targetStar} 号星系，打击空爆落空！`,
+      type: 'alert',
+    });
+    return { ok: true };
+  }
+
+  let logParts = [
+    `💥 【${strike.cardName}】（${strike.attackerName} 发射）抵达 ${targetStar} 号星系！`,
+  ];
+
+  // 科技锁死：只弃置手中所有建造牌，不影响生存
+  if (strike.strikeType === 'tech_lock') {
+    if (victims.length === 0) {
+      logParts.push('该星系暂无文明，打击落空。');
+    } else {
+      for (const v of victims) {
+        const handBuildingCards = v.hand.filter((c) => c.category === 'building');
+        v.hand = v.hand.filter((c) => c.category !== 'building');
+        const tableBuildings = [...v.buildings];
+        v.buildings = [];
+        const totalDiscarded = handBuildingCards.length + tableBuildings.length;
+        if (totalDiscarded > 0) {
+          room.discardPile.push(...handBuildingCards, ...tableBuildings);
+        }
+        const drawn = totalDiscarded > 0 ? drawCards(room, v, totalDiscarded) : [];
+        logParts.push(
+          `【${v.nickname}】遭到科技锁死，弃置了手中 ${handBuildingCards.length} 张与面前 ${tableBuildings.length} 座建造牌${drawn.length > 0 ? `（并补充 ${drawn.length} 张手牌）` : ''}！`
+        );
+      }
+    }
+    addChatMessage(room, {
+      senderName: '系统',
+      senderRole: 'system',
+      text: logParts.join(' '),
+      type: 'alert',
+    });
+    return { ok: true };
+  }
+
+  // 降维打击：彻底清除星系，无法防御
+  if (strike.strikeType === 'dimensional') {
+    if (!room.clearedStars.includes(targetStar)) {
+      room.clearedStars.push(targetStar);
+    }
+    if (!room.destroyedStars.includes(targetStar)) {
+      room.destroyedStars.push(targetStar);
+    }
+    for (const v of victims) {
+      eliminatePlayer(room, v, attacker, logParts);
+    }
+    if (victims.length === 0) {
+      logParts.push(`${targetStar} 号星系已被降维彻底清除！`);
+    }
+    addChatMessage(room, {
+      senderName: '系统',
+      senderRole: 'system',
+      text: logParts.join(' '),
+      type: 'alert',
+    });
+    checkVictoryCondition(room);
+    return { ok: true };
+  }
+
+  // 光粒打击(2级) & 湮灭打击(3级) 均毁灭目标恒星
+  if (strike.levelValue >= 2) {
+    if (!room.destroyedStars.includes(targetStar)) {
+      room.destroyedStars.push(targetStar);
+      logParts.push(`${targetStar} 号恒星已被毁灭！`);
+    }
+  }
+
+  // 湮灭打击(3级) 毁灭所有建造牌，但量子幽灵仍可保命，因此先记录各受害者的最高防御等级
+  const victimDefense = new Map();
+  for (const v of victims) {
+    const maxDef = v.buildings.reduce(
+      (max, b) => Math.max(max, b.survivalLevel || 0),
+      0
+    );
+    victimDefense.set(v.id, maxDef);
+  }
+
+  if (strike.levelValue >= 3) {
+    for (const v of victims) {
+      if (v.buildings.length > 0) {
+        room.discardPile.push(...v.buildings);
+        v.buildings = [];
+        logParts.push(`【${v.nickname}】的建造牌全部被摧毁！`);
+      }
+    }
+  }
+
+  // 判定是否幸存
+  if (victims.length === 0) {
+    logParts.push('该星系暂无玩家，未造成文明毁灭。');
+  } else {
+    for (const v of victims) {
+      const maxDef = victimDefense.get(v.id) || 0;
+      if (maxDef >= strike.levelValue) {
+        logParts.push(`🛡️ 【${v.nickname}】凭借防御设施在 ${strike.levelValue} 级打击中幸存！`);
+        if (strike.strikeType === 'thermonuclear' && v.buildings.length > 0) {
+          const randIdx = Math.floor(Math.random() * v.buildings.length);
+          const [destroyedBld] = v.buildings.splice(randIdx, 1);
+          room.discardPile.push(destroyedBld);
+          logParts.push(`💥 热核打击余波摧毁了【${v.nickname}】的随机 1 座建筑【${destroyedBld.name}】！`);
+        }
+      } else {
+        eliminatePlayer(room, v, attacker, logParts);
+      }
+    }
+  }
+
+  addChatMessage(room, {
+    senderName: '系统',
+    senderRole: 'system',
+    text: logParts.join(' '),
+    type: 'alert',
+  });
+  checkVictoryCondition(room);
+  return { ok: true };
+}
+
+function eliminatePlayer(room, victim, attacker, logParts) {
+  if (!victim.alive) return;
+  victim.alive = false;
+  if (victim.hand.length > 0) {
+    room.discardPile.push(...victim.hand);
+    victim.hand = [];
+  }
+  if (victim.buildings.length > 0) {
+    room.discardPile.push(...victim.buildings);
+    victim.buildings = [];
+  }
+  if (victim.revealedBroadcasts.length > 0) {
+    room.discardPile.push(...victim.revealedBroadcasts);
+    victim.revealedBroadcasts = [];
+  }
+
+  const remainingAlive = room.players.filter((p) => p.alive).length;
+  logParts.push(`💀 【${victim.nickname}】（原 ${victim.starId} 号星系）被淘汰！`);
+
+  if (attacker && attacker.id !== victim.id && attacker.alive) {
+    const reward = remainingAlive * 3;
+    attacker.energy += reward;
+    logParts.push(`⚡ 攻击者【${attacker.nickname}】获得 ${remainingAlive} × 3 = +${reward} 能量！`);
+  }
+}
+
+export function advanceTurn(room) {
+  if (room.status !== 'playing') return { error: '游戏未在进行中' };
+
+  // 寻找下一个存活玩家
+  const total = room.players.length;
+  let nextIdx = room.currentTurnIndex;
+  let wrapped = false;
+  for (let step = 1; step <= total; step++) {
+    const candidateIdx = (room.currentTurnIndex + step) % total;
+    if (candidateIdx <= room.currentTurnIndex) {
+      wrapped = true;
+    }
+    if (room.players[candidateIdx].alive) {
+      nextIdx = candidateIdx;
+      break;
+    }
+  }
+
+  if (wrapped) {
+    room.roundNumber += 1;
+  }
+
+  room.currentTurnIndex = nextIdx;
+  room.turnActionMode = null;
+  room.cardsPlayedThisTurn = 0;
+  room.discardsThisTurn = 0;
+  room.phase = 'action';
+
+  const nextPlayer = room.players[nextIdx];
+  if (!nextPlayer || !nextPlayer.alive) {
+    checkVictoryCondition(room);
+    return { ok: true };
+  }
+
+  // 每回合轮到该玩家，自动 +1 基础能量 + 建设牌产电
+  let gained = 1;
+  const starDestroyed = room.destroyedStars.includes(nextPlayer.starId);
+  for (const b of nextPlayer.buildings) {
+    if (b.energyPerTurn) {
+      if (b.dependsOnStar && starDestroyed) continue;
+      gained += b.energyPerTurn;
+    }
+  }
+  nextPlayer.energy += gained;
+
+  addChatMessage(room, {
+    senderName: '系统',
+    senderRole: 'system',
+    text: `🔄 第 ${room.roundNumber} 轮：轮到【${nextPlayer.nickname}】行动（能量 +${gained}，当前 ${nextPlayer.energy}）。`,
+    type: 'system',
+  });
+
+  // 检查该玩家（或已淘汰玩家遗留的）在途打击倒计时
+  const dueStrikes = [];
+  for (const s of room.inTransitStrikes) {
+    const atk = room.players.find((p) => p.id === s.attackerId);
+    if (s.attackerId === nextPlayer.id || !atk || !atk.alive) {
+      s.remainingRounds -= 1;
+      if (s.remainingRounds <= 0) {
+        dueStrikes.push(s.id);
+      }
+    }
+  }
+  for (const sId of dueStrikes) {
+    resolveStrike(room, sId);
+  }
+
+  return { ok: true };
+}
+
+export function swapCards(room, playerId, cardIds) {
+  if (room.status !== 'playing' || room.phase !== 'action') {
+    return { error: '当前阶段不可换牌' };
+  }
+  const current = getCurrentPlayer(room);
+  if (!current || current.id !== playerId) {
+    return { error: '不是你的回合' };
+  }
+  if (!Array.isArray(cardIds) || cardIds.length === 0) {
+    return { error: '请选择至少 1 张要遗弃更换的手牌' };
+  }
+
+  const idSet = new Set(cardIds);
+  const remainingQuota = MAX_DISCARD_PER_TURN - (room.discardsThisTurn || 0);
+  if (idSet.size > remainingQuota) {
+    return {
+      error: `每回合最多遗弃 ${MAX_DISCARD_PER_TURN} 张手牌（本回合剩余 ${Math.max(0, remainingQuota)} 张额度）`,
+    };
+  }
+
+  const toDiscard = current.hand.filter((c) => idSet.has(c.id));
+  if (toDiscard.length !== idSet.size) {
+    return { error: '包含无效的手牌' };
+  }
+
+  current.hand = current.hand.filter((c) => !idSet.has(c.id));
+  room.discardPile.push(...toDiscard);
+  room.discardsThisTurn = (room.discardsThisTurn || 0) + toDiscard.length;
+  const drawn = drawCards(room, current, toDiscard.length);
+
+  addChatMessage(room, {
+    senderName: '系统',
+    senderRole: 'system',
+    text: `🃏 【${current.nickname}】遗弃了 ${toDiscard.length} 张手牌，立即补回 ${drawn.length} 张。`,
+    type: 'system',
+  });
+  return { ok: true };
+}
+
+export function discardCard(room, playerId, cardId) {
+  return swapCards(room, playerId, [cardId]);
+}
+
+export function playCard(room, playerId, cardId, targetStar = null) {
+  if (room.status !== 'playing' || room.phase !== 'action') {
+    return { error: '当前阶段不可出牌' };
+  }
+  const current = getCurrentPlayer(room);
+  if (!current || current.id !== playerId) {
+    return { error: '不是你的回合' };
+  }
+
+  const cardIdx = current.hand.findIndex((c) => c.id === cardId);
+  if (cardIdx === -1) return { error: '手牌中未找到该卡牌' };
+  const card = current.hand[cardIdx];
+
+  if (current.energy < card.cost) {
+    return { error: `能量不足（需要 ${card.cost}，当前 ${current.energy}）` };
+  }
+
+  // 广播牌与打击牌必须指定有效目标星系
+  if (card.category === 'broadcast' || card.category === 'strike') {
+    const tStar = Number(targetStar);
+    if (!STAR_METADATA[tStar] || room.clearedStars.includes(tStar)) {
+      return { error: '请选择有效的未清除目标星系（1~9）' };
+    }
+    if (card.category === 'broadcast') {
+      const allowedStars = getStarsWithinRange(current.starId, card.rangeValue, room.clearedStars);
+      if (!allowedStars.has(tStar)) {
+        return {
+          error: `目标星系超出广播范围（只能指定距离 ${card.rangeValue >= 999 ? '∞' : card.rangeValue} 以内的星系）`,
+        };
+      }
+    }
+  }
+
+  // 戴森球每星系限建1个检查
+  if (card.templateId === 'bld_dyson') {
+    const starHasDyson = room.players.some(
+      (p) =>
+        p.alive &&
+        p.starId === current.starId &&
+        p.buildings.some((b) => b.templateId === 'bld_dyson')
+    );
+    if (starHasDyson) {
+      return { error: '你所在的星系已建有戴森球（每星系限建 1 个）' };
+    }
+  }
+
+  // 扣除能量与手牌，并立即补充 1 张手牌
+  current.energy -= card.cost;
+  current.hand.splice(cardIdx, 1);
+  room.turnActionMode = 'play';
+  room.cardsPlayedThisTurn += 1;
+  drawCards(room, current, 1);
+
+  // 1. 广播牌处理
+  if (card.category === 'broadcast') {
+    const tStar = Number(targetStar);
+    const inRangeStars = getStarsWithinRange(tStar, card.rangeValue, room.clearedStars);
+    const eligiblePlayers = room.players.filter(
+      (p) => p.alive && p.id !== current.id && inRangeStars.has(p.starId)
+    );
+    const mustRespondIds = eligiblePlayers
+      .filter(
+        (p) =>
+          p.starId === tStar &&
+          !p.buildings.some((b) => b.templateId === 'bld_listener')
+      )
+      .map((p) => p.id);
+
+    if (eligiblePlayers.length === 0) {
+      // 无人处于接收范围，暗置弃牌，发布者 +1 能量
+      room.discardPile.push(card);
+      current.energy += 1;
+      addChatMessage(room, {
+        senderName: '系统',
+        senderRole: 'system',
+        text: `📡 【${current.nickname}】向 ${tStar} 号星系发起广播，但范围内无人回应，暗置弃牌并获得 +1 能量！`,
+        type: 'system',
+      });
+      return { ok: true };
+    }
+
+    room.phase = 'broadcast_response';
+    room.pendingBroadcast = {
+      broadcasterId: current.id,
+      broadcasterName: current.nickname,
+      card,
+      targetStar: tStar,
+      rangeValue: card.rangeValue,
+      eligiblePlayerIds: eligiblePlayers.map((p) => p.id),
+      mustRespondPlayerIds: mustRespondIds,
+      responses: {}, // playerId -> { declined: boolean, card: cardObj | null, isEmptyResponse: boolean }
+    };
+
+    addChatMessage(room, {
+      senderName: '系统',
+      senderRole: 'system',
+      text: `📡 【${current.nickname}】向 ${tStar} 号星系发起广播！请接收范围内的玩家选择【回应】或【不回应】。`,
+      type: 'alert',
+    });
+    return { ok: true };
+  }
+
+  // 2. 打击牌处理
+  if (card.category === 'strike') {
+    const tStar = Number(targetStar);
+    room.discardPile.push(card);
+
+    const alivePlayers = room.players.filter((p) => p.alive);
+    if (alivePlayers.length === 2) {
+      const defender = alivePlayers.find((p) => p.id !== current.id);
+      if (defender && defender.starId === tStar) {
+        room.phase = 'deterrence_defender';
+        room.pendingDeterrence = {
+          attackerId: current.id,
+          attackerName: current.nickname,
+          defenderId: defender.id,
+          defenderName: defender.nickname,
+          strikeCard: card,
+          targetStar: tStar,
+          defenderDeclaredCard: null,
+        };
+        addChatMessage(room, {
+          senderName: '系统',
+          senderRole: 'system',
+          text: `⚠️ 【威慑平衡】触发！仅剩 2 名玩家，【${current.nickname}】精准锁定 ${tStar} 号星系发动【${card.name}】！等待【${defender.nickname}】选择是否亮牌威慑反击。`,
+          type: 'alert',
+        });
+        return { ok: true };
+      }
+    }
+
+    enqueueStrike(room, current, card, tStar);
+    return { ok: true };
+  }
+
+  // 3. 建设牌处理
+  if (card.category === 'building') {
+    if (card.templateId === 'bld_lightspeed') {
+      // 光速飞船：立即跃迁至随机其他未清除星系，不带能量和建造牌，限1次
+      const availableStars = [1, 2, 3, 4, 5, 6, 7, 8, 9].filter(
+        (s) => s !== current.starId && !room.clearedStars.includes(s)
+      );
+      if (availableStars.length > 0) {
+        const newStar =
+          availableStars[Math.floor(Math.random() * availableStars.length)];
+        current.starId = newStar;
+      }
+      current.energy = 0;
+      const handBuildingCards = current.hand.filter((c) => c.category === 'building');
+      current.hand = current.hand.filter((c) => c.category !== 'building');
+      const tableBuildings = [...current.buildings];
+      current.buildings = [];
+      const totalDiscarded = handBuildingCards.length + tableBuildings.length;
+      if (totalDiscarded > 0) {
+        room.discardPile.push(...handBuildingCards, ...tableBuildings);
+        drawCards(room, current, totalDiscarded);
+      }
+      room.discardPile.push(card);
+      addChatMessage(room, {
+        senderName: '系统',
+        senderRole: 'system',
+        text: `🚀 【${current.nickname}】启动【光速飞船】进行星际跃迁！已脱离原星系，清空所有能量、手中 ${handBuildingCards.length} 张与面前 ${tableBuildings.length} 座建造牌${totalDiscarded > 0 ? `（并补充 ${totalDiscarded} 张手牌）` : ''}。`,
+        type: 'alert',
+      });
+      return { ok: true };
+    }
+
+    current.buildings.push(card);
+    addChatMessage(room, {
+      senderName: '系统',
+      senderRole: 'system',
+      text: `🏗️ 【${current.nickname}】建造了【${card.name}】。`,
+      type: 'system',
+    });
+    return { ok: true };
+  }
+
+  return { error: '未知卡牌类型' };
+}
+
+function enqueueStrike(room, attacker, card, targetStar, secretCounter = false) {
+  const dist = getShortestDistance(attacker.starId, targetStar, room.clearedStars);
+  const effectiveDist = dist <= 0 ? 1 : dist;
+  const strikeObj = {
+    id: `stk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    attackerId: attacker.id,
+    attackerName: attacker.nickname,
+    cardName: card.name,
+    levelValue: card.levelValue,
+    strikeType: card.strikeType,
+    targetStar,
+    secretCounter,
+    totalDistance: effectiveDist,
+    remainingRounds: effectiveDist,
+  };
+  room.inTransitStrikes.push(strikeObj);
+  addChatMessage(room, {
+    senderName: '系统',
+    senderRole: 'system',
+    text: secretCounter
+      ? `🚀 【${attacker.nickname}】已发射秘密反击打击（卡牌与抵达时间保密）！`
+      : `🚀 【${attacker.nickname}】向 ${targetStar} 号星系发射了【${card.name}】（飞行中，抵达时间保密）！`,
+    type: 'alert',
+  });
+}
+
+export function respondBroadcast(room, playerId, { decline, cardId, isEmptyResponse }) {
+  if (room.phase !== 'broadcast_response' || !room.pendingBroadcast) {
+    return { error: '当前没有待回应的广播' };
+  }
+  const pb = room.pendingBroadcast;
+  if (!pb.eligiblePlayerIds.includes(playerId)) {
+    return { error: '你不在本次广播的接收范围内' };
+  }
+  if (pb.responses[playerId]) {
+    return { error: '你已经回应过了' };
+  }
+
+  const player = room.players.find((p) => p.id === playerId);
+  if (!player) return { error: '玩家不存在' };
+
+  const mustRespond = pb.mustRespondPlayerIds.includes(playerId);
+  if (decline) {
+    if (mustRespond) {
+      return { error: '你的母星正是目标星系且无监听基地，必须强制回应！' };
+    }
+    pb.responses[playerId] = { declined: true, card: null, isEmptyResponse: false };
+    // 保持无线电静默：不在公屏播报“某玩家不回应”，防止暴露其处于广播范围内！
+  } else if (isEmptyResponse) {
+    const hasBroadcastCard = player.hand.some((c) => c.category === 'broadcast');
+    if (hasBroadcastCard) {
+      return { error: '你手中有广播牌，请使用广播牌回应' };
+    }
+    pb.responses[playerId] = { declined: false, card: null, isEmptyResponse: true };
+    addChatMessage(room, {
+      senderName: '系统',
+      senderRole: 'system',
+      text: `📡 【${player.nickname}】选择了【空牌回应】。`,
+      type: 'system',
+    });
+  } else {
+    const card = player.hand.find((c) => c.id === cardId && c.category === 'broadcast');
+    if (!card) {
+      return { error: '请选择手中有效的广播牌进行回应' };
+    }
+    pb.responses[playerId] = { declined: false, card, isEmptyResponse: false };
+    addChatMessage(room, {
+      senderName: '系统',
+      senderRole: 'system',
+      text: `📡 【${player.nickname}】已背面打出广播牌进行回应！`,
+      type: 'system',
+    });
+  }
+
+  // 检查是否所有在范围内的人都已表态
+  const allAnswered = pb.eligiblePlayerIds.every((id) => Boolean(pb.responses[id]));
+  if (allAnswered) {
+    const responders = pb.eligiblePlayerIds.filter((id) => !pb.responses[id].declined);
+    if (responders.length === 0) {
+      // 无人回应：暗置弃牌，发布者 +1 能量
+      room.discardPile.push(pb.card);
+      const broadcaster = room.players.find((p) => p.id === pb.broadcasterId);
+      if (broadcaster) broadcaster.energy += 1;
+      addChatMessage(room, {
+        senderName: '系统',
+        senderRole: 'system',
+        text: `📡 所有范围内玩家均未回应，【${pb.broadcasterName}】暗置弃牌并获得 +1 能量。`,
+        type: 'system',
+      });
+      room.pendingBroadcast = null;
+      room.phase = 'action';
+    } else if (responders.length === 1) {
+      // 仅1人回应，直接进入结算
+      settleBroadcastPair(room, responders[0]);
+    } else {
+      // 多人回应，发布者选1人
+      room.phase = 'broadcast_select';
+      addChatMessage(room, {
+        senderName: '系统',
+        senderRole: 'system',
+        text: `📡 共有 ${responders.length} 名玩家回应，请【${pb.broadcasterName}】选择其中 1 人进行亮牌结算！`,
+        type: 'alert',
+      });
+    }
+  }
+  return { ok: true };
+}
+
+export function selectBroadcastResponder(room, broadcasterId, responderId) {
+  if (room.phase !== 'broadcast_select' || !room.pendingBroadcast) {
+    return { error: '当前不是选择广播回应者阶段' };
+  }
+  if (room.pendingBroadcast.broadcasterId !== broadcasterId) {
+    return { error: '只有广播发起者可以选择回应者' };
+  }
+  const resp = room.pendingBroadcast.responses[responderId];
+  if (!resp || resp.declined) {
+    return { error: '无效的回应者' };
+  }
+  settleBroadcastPair(room, responderId);
+  return { ok: true };
+}
+
+function settleBroadcastPair(room, responderId) {
+  const pb = room.pendingBroadcast;
+  const broadcaster = room.players.find((p) => p.id === pb.broadcasterId);
+  const responder = room.players.find((p) => p.id === responderId);
+  const respInfo = pb.responses[responderId];
+
+  // 广播牌明置在各自面前（可被牌堆重洗）
+  broadcaster.revealedBroadcasts.push(pb.card);
+
+  if (respInfo.isEmptyResponse) {
+    addChatMessage(room, {
+      senderName: '系统',
+      senderRole: 'system',
+      text: `📡 广播结算：【${broadcaster.nickname}】亮出【${pb.card.name}】，【${responder.nickname}】为空牌回应（双方能量 +0，不补牌）。`,
+      type: 'alert',
+    });
+  } else {
+    // 从回应者手牌移除该牌并明置
+    const rCardIdx = responder.hand.findIndex((c) => c.id === respInfo.card.id);
+    if (rCardIdx !== -1) {
+      responder.hand.splice(rCardIdx, 1);
+    }
+    responder.revealedBroadcasts.push(respInfo.card);
+
+    const bIntent = pb.card.intent; // 'coop' | 'disguise'
+    const rIntent = respInfo.card.intent;
+
+    let bGain = 0;
+    let rGain = 0;
+    if (bIntent === 'coop' && rIntent === 'coop') {
+      bGain = 3;
+      rGain = 3;
+    } else if (bIntent === 'disguise' && rIntent === 'coop') {
+      bGain = 5;
+      rGain = 0;
+    } else if (bIntent === 'coop' && rIntent === 'disguise') {
+      bGain = 0;
+      rGain = 5;
+    }
+
+    broadcaster.energy += bGain;
+    responder.energy += rGain;
+    drawCards(room, responder, 1);
+
+    addChatMessage(room, {
+      senderName: '系统',
+      senderRole: 'system',
+      text: `📡 广播亮牌结算！【${broadcaster.nickname}】(${pb.card.name}, +${bGain}能量) vs 【${responder.nickname}】(${respInfo.card.name}, +${rGain}能量)，回应者补 1 张牌！`,
+      type: 'alert',
+    });
+  }
+
+  room.pendingBroadcast = null;
+  room.phase = 'action';
+}
+
+export function respondDeterrence(room, playerId, { action, cardId }) {
+  const pd = room.pendingDeterrence;
+  if (!pd) return { error: '当前没有威慑平衡事件' };
+
+  if (room.phase === 'deterrence_defender') {
+    if (playerId !== pd.defenderId) return { error: '只有被打击方可以回应威慑平衡' };
+    const defender = room.players.find((p) => p.id === pd.defenderId);
+
+    if (action === 'decline') {
+      // 不反击，直接发射原打击
+      const attacker = room.players.find((p) => p.id === pd.attackerId);
+      addChatMessage(room, {
+        senderName: '系统',
+        senderRole: 'system',
+        text: `⚠️ 【${defender.nickname}】放弃威慑反击，原打击继续发射！`,
+        type: 'system',
+      });
+      room.pendingDeterrence = null;
+      room.phase = 'action';
+      enqueueStrike(room, attacker, pd.strikeCard, pd.targetStar);
+      return { ok: true };
+    }
+
+    if (action === 'counter') {
+      const card = defender.hand.find((c) => c.id === cardId && c.category === 'strike');
+      if (!card) return { error: '请选择手中有效的打击牌进行威慑亮牌' };
+      if (defender.energy < card.cost) {
+        return { error: `能量不足以启动该反击牌（需要 ${card.cost}，当前 ${defender.energy}）` };
+      }
+      pd.defenderDeclaredCard = card;
+      room.phase = 'deterrence_attacker';
+      addChatMessage(room, {
+        senderName: '系统',
+        senderRole: 'system',
+        text: `⚡ 【${defender.nickname}】已宣告反击打击（反击牌与目标星系保密）！请【${pd.attackerName}】决定是否妥协！`,
+        type: 'alert',
+      });
+      return { ok: true };
+    }
+  }
+
+  if (room.phase === 'deterrence_attacker') {
+    if (playerId !== pd.attackerId) return { error: '只有打击发起方可以决定是否妥协' };
+    const attacker = room.players.find((p) => p.id === pd.attackerId);
+    const defender = room.players.find((p) => p.id === pd.defenderId);
+
+    if (action === 'compromise') {
+      room.status = 'ended';
+      room.phase = 'action';
+      room.winnerInfo = {
+        type: 'joint',
+        winners: [
+          { id: attacker.id, nickname: attacker.nickname, starId: attacker.starId },
+          { id: defender.id, nickname: defender.nickname, starId: defender.starId },
+        ],
+        message: `🕊️ 威慑平衡达成！【${attacker.nickname}】与【${defender.nickname}】选择妥协，达成共同胜利！`,
+      };
+      room.pendingDeterrence = null;
+      addChatMessage(room, {
+        senderName: '系统',
+        senderRole: 'system',
+        text: room.winnerInfo.message,
+        type: 'alert',
+      });
+      return { ok: true };
+    }
+
+    if (action === 'proceed') {
+      const counterCard = pd.defenderDeclaredCard;
+      room.pendingDeterrence = null;
+      room.phase = 'action';
+      addChatMessage(room, {
+        senderName: '系统',
+        senderRole: 'system',
+        text: `🔥 【${attacker.nickname}】拒绝妥协，双方进入相互毁灭打击流程！`,
+        type: 'alert',
+      });
+      enqueueStrike(room, attacker, pd.strikeCard, pd.targetStar);
+      if (counterCard && defender.energy >= counterCard.cost) {
+        const cIdx = defender.hand.findIndex((c) => c.id === counterCard.id);
+        if (cIdx !== -1) {
+          defender.hand.splice(cIdx, 1);
+          room.discardPile.push(counterCard);
+        }
+        defender.energy -= counterCard.cost;
+        enqueueStrike(room, defender, counterCard, attacker.starId, true);
+      }
+      return { ok: true };
+    }
+  }
+
+  return { error: '无效的威慑平衡操作' };
+}
+
+export function demolishBuilding(room, playerId, buildingId) {
+  if (room.status !== 'playing' || room.phase !== 'action') {
+    return { error: '当前阶段不可拆除建筑' };
+  }
+  const current = getCurrentPlayer(room);
+  if (!current || current.id !== playerId) {
+    return { error: '只能在自己回合内拆除建筑' };
+  }
+  const bIdx = current.buildings.findIndex((b) => b.id === buildingId);
+  if (bIdx === -1) return { error: '未找到该建筑' };
+  const [removed] = current.buildings.splice(bIdx, 1);
+  room.discardPile.push(removed);
+  const refund = Math.floor(removed.cost / 2);
+  current.energy += refund;
+  addChatMessage(room, {
+    senderName: '系统',
+    senderRole: 'system',
+    text: `🔧 【${current.nickname}】主动拆除了【${removed.name}】，回收 ${refund} 能量。`,
+    type: 'system',
+  });
+  return { ok: true };
+}
+
+// 主持人上帝视角纠错操作
+export function gmAdjustEnergy(room, targetPlayerId, delta) {
+  const p = room.players.find((x) => x.id === targetPlayerId);
+  if (!p) return { error: '玩家不存在' };
+  p.energy = Math.max(0, p.energy + Number(delta));
+  addChatMessage(room, {
+    senderName: '主持人纠错',
+    senderRole: 'system',
+    text: `🛠️ 主持人调整了【${p.nickname}】的能量（${delta >= 0 ? '+' : ''}${delta}，当前 ${p.energy}）。`,
+    type: 'system',
+  });
+  return { ok: true };
+}
+
+export function gmForceDraw(room, targetPlayerId, count = 1) {
+  const p = room.players.find((x) => x.id === targetPlayerId);
+  if (!p) return { error: '玩家不存在' };
+  const drawn = drawCards(room, p, count);
+  addChatMessage(room, {
+    senderName: '主持人纠错',
+    senderRole: 'system',
+    text: `🛠️ 主持人令【${p.nickname}】强制摸了 ${drawn.length} 张牌。`,
+    type: 'system',
+  });
+  return { ok: true };
+}
+
+export function gmForceDiscard(room, targetPlayerId, cardId = null) {
+  const p = room.players.find((x) => x.id === targetPlayerId);
+  if (!p) return { error: '玩家不存在' };
+  if (p.hand.length === 0) return { error: '该玩家手牌为空' };
+  let idx = cardId ? p.hand.findIndex((c) => c.id === cardId) : p.hand.length - 1;
+  if (idx === -1) idx = 0;
+  const [discarded] = p.hand.splice(idx, 1);
+  room.discardPile.push(discarded);
+  addChatMessage(room, {
+    senderName: '主持人纠错',
+    senderRole: 'system',
+    text: `🛠️ 主持人强制弃置了【${p.nickname}】的 1 张手牌。`,
+    type: 'system',
+  });
+  return { ok: true };
+}
+
+export function gmToggleEliminate(room, targetPlayerId) {
+  const p = room.players.find((x) => x.id === targetPlayerId);
+  if (!p) return { error: '玩家不存在' };
+  p.alive = !p.alive;
+  addChatMessage(room, {
+    senderName: '主持人纠错',
+    senderRole: 'system',
+    text: `🛠️ 主持人将【${p.nickname}】标记为 ${p.alive ? '存活' : '淘汰'}。`,
+    type: 'alert',
+  });
+  if (!p.alive) checkVictoryCondition(room);
+  return { ok: true };
+}
+
+export function gmSwitchRole(room, targetId, targetRole) {
+  if (room.status === 'playing') {
+    return { error: '游戏进行中不可更改用户身份（请先结束或重置对局）' };
+  }
+  if (targetRole !== 'player' && targetRole !== 'spectator') {
+    return { error: '无效的目标身份' };
+  }
+
+  if (targetRole === 'spectator') {
+    const pIdx = room.players.findIndex((p) => p.id === targetId);
+    if (pIdx === -1) return { error: '未找到该玩家' };
+    const [p] = room.players.splice(pIdx, 1);
+    room.spectators.push({
+      id: p.id,
+      sessionId: p.sessionId,
+      nickname: p.nickname,
+      socketId: p.socketId,
+      connected: p.connected,
+    });
+    addChatMessage(room, {
+      senderName: '主持人控制台',
+      senderRole: 'system',
+      text: `🛠️ 主持人将【${p.nickname}】的身份更改为【观众】。`,
+      type: 'system',
+    });
+    return { ok: true };
+  }
+
+  // targetRole === 'player'
+  const sIdx = room.spectators.findIndex((s) => s.id === targetId);
+  if (sIdx === -1) return { error: '未找到该观众' };
+  if (room.players.length >= 9) {
+    return { error: '玩家席位已满（最多 9 人）' };
+  }
+  const [s] = room.spectators.splice(sIdx, 1);
+  room.players.push({
+    id: s.id,
+    sessionId: s.sessionId,
+    nickname: s.nickname,
+    socketId: s.socketId,
+    connected: s.connected,
+    starId: null,
+    energy: 3,
+    hand: [],
+    buildings: [],
+    revealedBroadcasts: [],
+    alive: true,
+  });
+  addChatMessage(room, {
+    senderName: '主持人控制台',
+    senderRole: 'system',
+    text: `🛠️ 主持人将【${s.nickname}】的身份更改为【玩家】。`,
+    type: 'system',
+  });
+  return { ok: true };
+}
+
+export function gmRenameUser(room, targetId, newNickname) {
+  const validation = validateUserId(newNickname);
+  if (validation.error) return { error: validation.error };
+  const cleanName = validation.id;
+
+  if (isUserIdTaken(room, cleanName, null, targetId)) {
+    return { error: `用户 ID "${cleanName}" 已被占用，请使用其他 ID` };
+  }
+
+  let target = null;
+  if (room.host && room.host.id === targetId) target = room.host;
+  if (!target) target = room.players.find((p) => p.id === targetId);
+  if (!target) target = room.spectators.find((s) => s.id === targetId);
+  if (!target) return { error: '未找到目标用户' };
+
+  const oldName = target.nickname;
+  target.nickname = cleanName;
+  addChatMessage(room, {
+    senderName: '主持人控制台',
+    senderRole: 'system',
+    text: `🛠️ 主持人将用户 ID【${oldName}】修改为【${cleanName}】。`,
+    type: 'system',
+  });
+  return { ok: true };
+}
+
+export function playerRenameSelf(room, playerId, newNickname) {
+  const validation = validateUserId(newNickname);
+  if (validation.error) return { error: validation.error };
+  const cleanName = validation.id;
+
+  if (isUserIdTaken(room, cleanName, null, playerId)) {
+    return { error: `用户 ID "${cleanName}" 已被占用，请使用其他 ID` };
+  }
+
+  const player = room.players.find((p) => p.id === playerId);
+  if (!player) return { error: '玩家不存在' };
+
+  const oldName = player.nickname;
+  if (oldName === cleanName) return { ok: true };
+  player.nickname = cleanName;
+  addChatMessage(room, {
+    senderName: '系统',
+    senderRole: 'system',
+    text: `✏️ 玩家【${oldName}】将代号更改为【${cleanName}】。`,
+    type: 'system',
+  });
+  return { ok: true };
+}
+
+export function gmHandleApproval(room, requestId, approve) {
+  const idx = room.pendingRequests.findIndex((r) => r.id === requestId);
+  if (idx === -1) return { error: '该申请已失效或已处理' };
+  const [req] = room.pendingRequests.splice(idx, 1);
+
+  if (!approve) {
+    return { ok: true, approved: false, targetSocketId: req.socketId, nickname: req.nickname };
+  }
+
+  const admitRes = admitUserToRoom(room, {
+    socketId: req.socketId,
+    sessionId: req.sessionId,
+    nickname: req.nickname,
+    role: req.role,
+  });
+  return {
+    ok: true,
+    approved: true,
+    targetSocketId: req.socketId,
+    forcedSpectator: admitRes.forcedSpectator,
+    role: admitRes.role,
+  };
+}
+
+export function gmToggleApproval(room) {
+  room.requireApproval = !room.requireApproval;
+  addChatMessage(room, {
+    senderName: '主持人控制台',
+    senderRole: 'system',
+    text: `🛡️ 主持人已${room.requireApproval ? '开启' : '关闭'}入房审批验证。`,
+    type: 'system',
+  });
+  return { ok: true };
+}
+
+export function gmChangePassword(room, newPassword) {
+  if (typeof newPassword !== 'string' || newPassword.length < 4 || newPassword.length > 32) {
+    return { error: '新密码长度需在 4~32 个字符之间' };
+  }
+  if (/\s/.test(newPassword)) {
+    return { error: '密码不可包含空格或空白字符' };
+  }
+  room.gmPassword = newPassword;
+  addChatMessage(room, {
+    senderName: '主持人控制台',
+    senderRole: 'system',
+    text: '🔐 主持人已更新房间主持人密码。',
+    type: 'system',
+  });
+  return { ok: true };
+}
+
+export function gmEndGame(room) {
+  if (room.status !== 'playing') {
+    return { error: '当前没有正在进行的对局' };
+  }
+  room.status = 'ended';
+  room.phase = 'action';
+  room.pendingBroadcast = null;
+  room.pendingDeterrence = null;
+  room.winnerInfo = {
+    type: 'manual',
+    winners: [],
+    message: '🏁 主持人已手动结束本局游戏，进入复盘阶段！所有星系坐标与剩余手牌已公开，大家可在公共频道复盘交流。',
+  };
+  addChatMessage(room, {
+    senderName: '系统',
+    senderRole: 'system',
+    text: room.winnerInfo.message,
+    type: 'alert',
+  });
+  return { ok: true };
+}
+
+/**
+ * 核心安全过滤：严格按角色分发状态，绝不向非主持人泄露他人秘密坐标或手牌！
+ */
+export function getClientView(room, client) {
+  const isHost = client.role === 'host';
+  const isEnded = room.status === 'ended';
+  const currentPlayer = getCurrentPlayer(room);
+
+  const filteredPlayers = room.players.map((p) => {
+    const isSelf = client.role === 'player' && client.id === p.id;
+    const canSeeSecret = isHost || isSelf || isEnded;
+
+    return {
+      id: p.id,
+      nickname: p.nickname,
+      connected: p.connected,
+      alive: p.alive,
+      energy: p.energy,
+      handCount: p.hand.length,
+      buildings: p.buildings,
+      revealedBroadcasts: p.revealedBroadcasts,
+      // 秘密信息严格过滤
+      starId: canSeeSecret ? p.starId : null,
+      hand: canSeeSecret ? p.hand : undefined,
+    };
+  });
+
+  const filteredStrikes = room.inTransitStrikes.map((s) => {
+    const hideCounterDetails = s.secretCounter && !isHost && !isEnded && client.id !== s.attackerId;
+    const base = {
+      id: s.id,
+      attackerId: s.attackerId,
+      attackerName: s.attackerName,
+      cardName: hideCounterDetails ? '秘密反击' : s.cardName,
+      levelValue: hideCounterDetails ? null : s.levelValue,
+      strikeType: hideCounterDetails ? 'secret' : s.strikeType,
+      targetStar: s.targetStar,
+    };
+    if (isHost || isEnded) {
+      base.totalDistance = s.totalDistance;
+      base.remainingRounds = s.remainingRounds;
+    }
+    return base;
+  });
+
+  let filteredBroadcast = null;
+  if (room.pendingBroadcast) {
+    const pb = room.pendingBroadcast;
+    const isBroadcaster = client.id === pb.broadcasterId;
+    const isEligibleSelf = pb.eligiblePlayerIds.includes(client.id);
+    const mustRespondSelf = pb.mustRespondPlayerIds.includes(client.id);
+    const selfResp = pb.responses[client.id];
+
+    // 只向发起者暴露“实际回应了”的玩家；仅主持人可见全部范围内玩家状态
+    const visibleResponders = pb.eligiblePlayerIds
+      .filter((pid) => {
+        if (isHost) return true;
+        if (isBroadcaster && room.phase === 'broadcast_select') {
+          const resp = pb.responses[pid];
+          return resp && !resp.declined;
+        }
+        return false;
+      })
+      .map((pid) => {
+        const pObj = room.players.find((x) => x.id === pid);
+        const resp = pb.responses[pid];
+        return {
+          playerId: pid,
+          nickname: pObj ? pObj.nickname : '未知',
+          answered: Boolean(resp),
+          declined: resp ? resp.declined : false,
+          isEmptyResponse: resp ? resp.isEmptyResponse : false,
+        };
+      });
+
+    filteredBroadcast = {
+      broadcasterId: pb.broadcasterId,
+      broadcasterName: pb.broadcasterName,
+      targetStar: pb.targetStar,
+      rangeValue: pb.rangeValue,
+      isEligibleSelf,
+      mustRespondSelf,
+      selfAnswered: Boolean(selfResp),
+      // 只有发起者或主持人能看到发起广播牌详情
+      card: isHost || isBroadcaster ? pb.card : null,
+      respondersStatus: visibleResponders,
+    };
+  }
+
+  let filteredDeterrence = null;
+  if (room.pendingDeterrence) {
+    const pd = room.pendingDeterrence;
+    filteredDeterrence = {
+      attackerId: pd.attackerId,
+      attackerName: pd.attackerName,
+      defenderId: pd.defenderId,
+      defenderName: pd.defenderName,
+      targetStar: pd.targetStar,
+      strikeCardName: pd.strikeCard.name,
+      strikeLevel: pd.strikeCard.levelValue,
+      defenderCountered: Boolean(pd.defenderDeclaredCard),
+      defenderDeclaredCardName: isHost && pd.defenderDeclaredCard ? pd.defenderDeclaredCard.name : null,
+      defenderDeclaredCost: isHost && pd.defenderDeclaredCard ? pd.defenderDeclaredCard.cost : null,
+    };
+  }
+
+  return {
+    roomId: room.roomId,
+    self: {
+      role: client.role,
+      id: client.id,
+      nickname: client.nickname,
+    },
+    status: room.status,
+    phase: room.phase,
+    roundNumber: room.roundNumber,
+    currentPlayerId: currentPlayer ? currentPlayer.id : null,
+    turnActionMode: room.turnActionMode,
+    cardsPlayedThisTurn: room.cardsPlayedThisTurn,
+    discardsThisTurn: room.discardsThisTurn || 0,
+    maxDiscardsPerTurn: MAX_DISCARD_PER_TURN,
+    deckCount: room.deck.length,
+    discardCount: room.discardPile.length,
+    destroyedStars: room.destroyedStars,
+    clearedStars: room.clearedStars,
+    host: room.host
+      ? { nickname: room.host.nickname, connected: room.host.connected }
+      : null,
+    players: filteredPlayers,
+    spectatorCount: room.spectators.filter((s) => s.connected).length,
+    spectators: isHost
+      ? room.spectators.map((s) => ({
+          id: s.id,
+          nickname: s.nickname,
+          connected: s.connected,
+        }))
+      : [],
+    requireApproval: room.requireApproval,
+    pendingRequests: isHost ? room.pendingRequests : [],
+    inTransitStrikes: filteredStrikes,
+    pendingBroadcast: filteredBroadcast,
+    pendingDeterrence: filteredDeterrence,
+    winnerInfo: room.winnerInfo,
+    chatMessages: room.chatMessages,
+  };
+}
+

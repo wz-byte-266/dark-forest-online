@@ -1,0 +1,14 @@
+{
+  "name": "dark-forest-online",
+  "version": "1.0.0",
+  "description": "代号：黑暗森林 - 在线多人实时桌游 Web 应用",
+  "scripts": {
+    "install:server": "cd server && npm.cmd install",
+    "install:client": "cd client && npm.cmd install",
+    "install:all": "npm.cmd run install:server && npm.cmd run install:client",
+    "dev:server": "cd server && node src/index.js",
+    "dev:client": "cd client && npm.cmd run dev",
+    "build:client": "cd client && npm.cmd run build",
+    "start": "cd server && node src/index.js"
+  }
+}

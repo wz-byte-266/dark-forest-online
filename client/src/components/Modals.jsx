@@ -1,0 +1,734 @@
+import { useState } from 'react';
+import { Radio, ShieldAlert, Trophy, X, Users, ArrowRightLeft, Pencil, KeyRound, BookOpen, Building2 } from 'lucide-react';
+
+export function BroadcastResponseModal({ gameState, selfPlayer, onRespond }) {
+  const pb = gameState.pendingBroadcast;
+  if (gameState.phase !== 'broadcast_response' || !pb || !selfPlayer) return null;
+
+  if (!pb.isEligibleSelf || pb.selfAnswered) return null;
+
+  const mustRespond = pb.mustRespondSelf;
+  const broadcastCards = (selfPlayer.hand || []).filter((c) => c.category === 'broadcast');
+
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+      <div className="w-full max-w-md rounded-2xl border border-sky-500/50 bg-slate-900 p-5 shadow-2xl">
+        <div className="flex items-center gap-2 text-sky-300 mb-2">
+          <Radio className="h-5 w-5 animate-pulse" />
+          <h3 className="text-base font-bold">收到宇宙广播</h3>
+        </div>
+        <p className="text-xs text-slate-300 mb-3">
+          <strong>{pb.broadcasterName}</strong> 向 <strong>{pb.targetStar} 号星系</strong> 发起了广播，你的母星处于接收范围内。
+        </p>
+
+        {mustRespond && (
+          <div className="mb-3 rounded-lg border border-amber-500/40 bg-amber-950/40 px-3 py-2 text-xs text-amber-300">
+            ⚠️ 你的母星正是 {pb.targetStar} 号星系且无监听基地，必须强制回应！
+          </div>
+        )}
+
+        <div className="space-y-2 max-h-48 overflow-y-auto mb-4">
+          {broadcastCards.length === 0 ? (
+            <div className="rounded-lg border border-slate-700 bg-slate-950/60 p-3 text-xs text-slate-400 text-center">
+              你手中没有广播牌
+            </div>
+          ) : (
+            broadcastCards.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => onRespond({ decline: false, cardId: c.id })}
+                className="flex w-full items-center justify-between rounded-xl border border-sky-500/40 bg-sky-950/40 px-3 py-2 text-left hover:bg-sky-900/50 cursor-pointer"
+              >
+                <div>
+                  <div className="text-xs font-bold text-slate-100">{c.name}</div>
+                  <div className="text-[10px] text-slate-400">背面打出回应（结算时亮牌）</div>
+                </div>
+                <span className="rounded bg-sky-600 px-2 py-1 text-[11px] font-bold text-white">
+                  选择回应
+                </span>
+              </button>
+            ))
+          )}
+        </div>
+
+        <div className="flex items-center justify-end gap-2">
+          {broadcastCards.length === 0 && (
+            <button
+              onClick={() => onRespond({ decline: false, isEmptyResponse: true })}
+              className="rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-500 cursor-pointer"
+            >
+              空牌回应
+            </button>
+          )}
+          {!mustRespond && (
+            <button
+              onClick={() => onRespond({ decline: true })}
+              className="rounded-xl bg-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-600 cursor-pointer"
+            >
+              不回应
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function BroadcastSelectModal({ gameState, selfPlayer, onSelect }) {
+  const pb = gameState.pendingBroadcast;
+  if (gameState.phase !== 'broadcast_select' || !pb || !selfPlayer) return null;
+  if (pb.broadcasterId !== selfPlayer.id) return null;
+
+  const responders = pb.respondersStatus.filter((r) => !r.declined);
+
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+      <div className="w-full max-w-sm rounded-2xl border border-sky-500/50 bg-slate-900 p-5 shadow-2xl">
+        <h3 className="text-base font-bold text-sky-300 mb-2">选择 1 名广播回应者</h3>
+        <p className="text-xs text-slate-400 mb-3">
+          多名玩家回应了你的广播，请选择其中 1 人同时亮牌结算：
+        </p>
+        <div className="space-y-2">
+          {responders.map((r) => (
+            <button
+              key={r.playerId}
+              onClick={() => onSelect(r.playerId)}
+              className="flex w-full items-center justify-between rounded-xl border border-sky-500/40 bg-sky-950/40 px-3 py-2.5 text-xs font-bold text-slate-100 hover:bg-sky-900/60 cursor-pointer"
+            >
+              <span>
+                {r.nickname} {r.isEmptyResponse ? '（空牌回应）' : '（已出牌）'}
+              </span>
+              <span className="rounded bg-sky-600 px-2 py-0.5 text-[11px]">选定结算</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function DeterrenceModal({ gameState, selfPlayer, onRespond }) {
+  const pd = gameState.pendingDeterrence;
+  if (!pd || !selfPlayer) return null;
+
+  if (gameState.phase === 'deterrence_defender' && pd.defenderId === selfPlayer.id) {
+    const strikeCards = (selfPlayer.hand || []).filter(
+      (c) => c.category === 'strike' && selfPlayer.energy >= c.cost
+    );
+    return (
+      <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+        <div className="w-full max-w-md rounded-2xl border border-rose-500/60 bg-slate-900 p-5 shadow-2xl">
+          <div className="flex items-center gap-2 text-rose-400 mb-2">
+            <ShieldAlert className="h-5 w-5" />
+            <h3 className="text-base font-bold">触发【威慑平衡】！</h3>
+          </div>
+          <p className="text-xs text-slate-300 mb-3">
+            场上仅剩 2 名玩家！<strong>{pd.attackerName}</strong> 对 {pd.targetStar} 号星系宣告发动【{pd.strikeCardName}】。你可以秘密选择 1 张打击牌宣告反击（不亮牌、不公开卡牌与目标）：
+          </p>
+          <div className="space-y-2 max-h-44 overflow-y-auto mb-4">
+            {strikeCards.length === 0 ? (
+              <div className="text-xs text-slate-400 text-center py-2">
+                手中没有能量足够发动的打击牌
+              </div>
+            ) : (
+              strikeCards.map((c) => (
+                <button
+                  key={c.id}
+                  onClick={() => onRespond({ action: 'counter', cardId: c.id })}
+                  className="flex w-full items-center justify-between rounded-xl border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-xs hover:bg-rose-900/50 cursor-pointer"
+                >
+                  <span className="font-bold text-slate-100">{c.name} (消耗 {c.cost}⚡)</span>
+                  <span className="rounded bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                    秘密反击
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+          <div className="flex justify-end">
+            <button
+              onClick={() => onRespond({ action: 'decline' })}
+              className="rounded-xl bg-slate-700 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-600 cursor-pointer"
+            >
+              放弃反击
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameState.phase === 'deterrence_attacker' && pd.attackerId === selfPlayer.id) {
+    return (
+      <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+        <div className="w-full max-w-md rounded-2xl border border-amber-500/60 bg-slate-900 p-5 shadow-2xl">
+          <div className="flex items-center gap-2 text-amber-400 mb-2">
+            <ShieldAlert className="h-5 w-5" />
+            <h3 className="text-base font-bold">威慑平衡：对方宣告反击！</h3>
+          </div>
+          <p className="text-xs text-slate-300 mb-4 leading-relaxed">
+            <strong>{pd.defenderName}</strong> 已宣告反击打击（反击牌与目标星系保密），双方已建立相互毁灭威慑。<br />
+            • 如果<strong>坚持打击</strong>，双方打击将同时发射，可能出现同归于尽达成<strong>【永恒黑暗】</strong>结局（无玩家存活）；<br />
+            • 如果<strong>放弃打击</strong>选择妥协，则直接达成<strong>双赢结算</strong>。
+          </p>
+          <div className="flex items-center justify-end gap-2">
+            <button
+              onClick={() => onRespond({ action: 'proceed' })}
+              className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-500 cursor-pointer"
+            >
+              坚持继续打击
+            </button>
+            <button
+              onClick={() => onRespond({ action: 'compromise' })}
+              className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500 cursor-pointer"
+            >
+              放弃打击（双赢结算）
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return null;
+}
+
+export function HostInspectHandModal({ player, onClose, onForceDiscard }) {
+  if (!player) return null;
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+      <div className="w-full max-w-md rounded-2xl border border-indigo-500/50 bg-slate-900 p-4 shadow-2xl">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-sm font-bold text-indigo-300">
+            【{player.nickname}】的手牌详情（母星：{player.starId ? `${player.starId}号` : '未分配'}）
+          </h3>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-200 cursor-pointer">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="space-y-1.5 max-h-60 overflow-y-auto">
+          {(player.hand || []).length === 0 ? (
+            <div className="text-xs text-slate-500 py-4 text-center">手牌为空</div>
+          ) : (
+            (player.hand || []).map((c) => (
+              <div
+                key={c.id}
+                className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-1.5 text-xs"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-semibold text-slate-200 truncate">{c.name}</span>
+                  <span className="text-amber-300 shrink-0">{c.cost}⚡</span>
+                </div>
+                <button
+                  onClick={() => onForceDiscard(player.id, c.id)}
+                  className="shrink-0 rounded bg-rose-600/80 px-2 py-0.5 text-[11px] font-bold text-white hover:bg-rose-500 cursor-pointer"
+                >
+                  强制弃置
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function HostConsoleModal({
+  open,
+  gameState,
+  onClose,
+  onSwitchRole,
+  onRenameUser,
+  onHandleApproval,
+  onToggleApproval,
+  onChangePassword,
+  onForceDiscard,
+}) {
+  const [editingId, setEditingId] = useState(null);
+  const [editingName, setEditingName] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+
+  if (!open || !gameState) return null;
+
+  const canSwitchRole = gameState.status !== 'playing';
+  const players = gameState.players || [];
+  const spectators = gameState.spectators || [];
+  const pendingRequests = gameState.pendingRequests || [];
+  const playerSlotsFull = players.length >= 9;
+
+  const startEdit = (user) => {
+    setEditingId(user.id);
+    setEditingName(user.nickname);
+  };
+
+  const submitEdit = (id) => {
+    if (!editingName) return;
+    onRenameUser(id, editingName);
+    setEditingId(null);
+    setEditingName('');
+  };
+
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+      <div className="flex max-h-[88vh] w-full max-w-3xl flex-col rounded-2xl border border-indigo-500/50 bg-slate-900 shadow-2xl">
+        {/* 头部 */}
+        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3">
+          <div className="flex items-center gap-2">
+            <Users className="h-5 w-5 text-indigo-400" />
+            <h3 className="text-base font-bold text-indigo-200">主持人控制台（全员信息与身份管理）</h3>
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-200 cursor-pointer">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* 状态提示 + 审批开关 + 改密码 */}
+        <div className="border-b border-slate-800/80 bg-slate-950/50 px-5 py-2.5 text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            当前状态：{gameState.status === 'waiting' ? '等待开局' : gameState.status === 'playing' ? '对局进行中' : '对局已结束'} · 玩家 {players.length}/9 · 观众 {spectators.length}
+            {!canSwitchRole && <span className="ml-2 text-amber-400">(对局中身份锁定)</span>}
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newPassword) return;
+                onChangePassword(newPassword);
+                setNewPassword('');
+              }}
+              className="flex items-center gap-1"
+            >
+              <KeyRound className="h-3.5 w-3.5 text-indigo-400" />
+              <input
+                type="password"
+                maxLength={32}
+                placeholder="新主持人密码(4~32位)"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-36 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={newPassword.length < 4}
+                className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-500 disabled:opacity-40 cursor-pointer"
+              >
+                改密码
+              </button>
+            </form>
+            <button
+              onClick={onToggleApproval}
+              className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                gameState.requireApproval
+                  ? 'border-emerald-500/40 bg-emerald-950/50 text-emerald-300'
+                  : 'border-slate-700 bg-slate-800 text-slate-300'
+              }`}
+            >
+              入房审批：{gameState.requireApproval ? '已开启' : '已关闭'}
+            </button>
+          </div>
+        </div>
+
+        {/* 内容区 */}
+        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {/* 待审批入房申请 */}
+          {pendingRequests.length > 0 && (
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-amber-300 mb-2">
+                待审批入房申请 ({pendingRequests.length})
+              </h4>
+              <div className="space-y-2">
+                {pendingRequests.map((req) => (
+                  <div
+                    key={req.id}
+                    className="flex items-center justify-between rounded-xl border border-amber-500/40 bg-amber-950/30 px-3 py-2 text-xs"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-slate-100">{req.nickname}</span>
+                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-cyan-300">
+                        申请身份：{req.role === 'player' ? '玩家' : '观众'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => onHandleApproval(req.id, true)}
+                        className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-500 cursor-pointer"
+                      >
+                        同意进入
+                      </button>
+                      <button
+                        onClick={() => onHandleApproval(req.id, false)}
+                        className="rounded-lg bg-rose-600/80 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-500 cursor-pointer"
+                      >
+                        拒绝
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {/* 玩家列表与全部手牌 */}
+          <div>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-cyan-300 mb-2">
+              玩家列表与手牌详情 ({players.length})
+            </h4>
+            {players.length === 0 ? (
+              <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4 text-center text-xs text-slate-500">
+                暂无玩家
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {players.map((p) => (
+                  <div
+                    key={p.id}
+                    className="rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            p.connected ? 'bg-emerald-400' : 'bg-slate-500'
+                          }`}
+                        />
+                        <span className="font-bold text-slate-100 text-sm">{p.nickname}</span>
+                        {!p.alive && (
+                          <span className="rounded bg-rose-950/80 border border-rose-500/40 px-1.5 py-0.5 text-[10px] text-rose-300">
+                            已淘汰
+                          </span>
+                        )}
+                        <span className="rounded bg-indigo-950/80 border border-indigo-500/30 px-1.5 py-0.5 text-[10px] text-indigo-300">
+                          {p.starId ? `母星 ${p.starId}号` : '未分配坐标'}
+                        </span>
+                        <span className="text-amber-300 font-semibold">⚡ {p.energy}</span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {editingId === p.id ? (
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="text"
+                              maxLength={16}
+                              value={editingName}
+                              onChange={(e) => setEditingName(e.target.value)}
+                              className="w-28 rounded border border-indigo-500 bg-slate-900 px-2 py-0.5 text-xs text-slate-100 focus:outline-none"
+                            />
+                            <button
+                              onClick={() => submitEdit(p.id)}
+                              className="rounded bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-indigo-500 cursor-pointer"
+                            >
+                              保存
+                            </button>
+                            <button
+                              onClick={() => setEditingId(null)}
+                              className="rounded bg-slate-700 px-2 py-0.5 text-[10px] text-slate-200 cursor-pointer"
+                            >
+                              取消
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => startEdit(p)}
+                            className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-700 cursor-pointer"
+                            title="修改用户 ID"
+                          >
+                            <Pencil className="h-3 w-3" /> 改名
+                          </button>
+                        )}
+                        {canSwitchRole && (
+                          <button
+                            onClick={() => onSwitchRole(p.id, 'spectator')}
+                            className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] text-slate-200 hover:bg-slate-700 cursor-pointer"
+                          >
+                            <ArrowRightLeft className="h-3 w-3" /> 转为观众
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* 手牌展示 */}
+                    <div className="flex flex-wrap gap-1.5">
+                      {(p.hand || []).length === 0 ? (
+                        <span className="text-[11px] text-slate-500">手牌：无</span>
+                      ) : (
+                        (p.hand || []).map((c) => (
+                          <span
+                            key={c.id}
+                            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] ${
+                              c.category === 'broadcast'
+                                ? 'border-sky-500/40 bg-sky-950/50 text-sky-200'
+                                : c.category === 'strike'
+                                ? 'border-rose-500/40 bg-rose-950/50 text-rose-200'
+                                : 'border-emerald-500/40 bg-emerald-950/50 text-emerald-200'
+                            }`}
+                          >
+                            <span>{c.name} ({c.cost}⚡)</span>
+                            <button
+                              type="button"
+                              onClick={() => onForceDiscard(p.id, c.id)}
+                              title="强制弃置此牌"
+                              className="rounded px-0.5 text-rose-400 hover:bg-rose-500/30 hover:text-rose-200 cursor-pointer"
+                            >
+                              ×
+                            </button>
+                          </span>
+                        ))
+                      )}
+                    </div>
+
+                    {/* 面前建筑 */}
+                    {p.buildings && p.buildings.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[10px] text-emerald-300">
+                        <span className="text-slate-400">面前建筑：</span>
+                        {p.buildings.map((b) => (
+                          <span key={b.id} className="rounded bg-emerald-950/60 px-1.5 py-0.5 border border-emerald-500/30">
+                            {b.name}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 观众列表 */}
+          <div>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
+              观众列表 ({spectators.length})
+            </h4>
+            {spectators.length === 0 ? (
+              <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4 text-center text-xs text-slate-500">
+                暂无观众
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {spectators.map((s) => (
+                  <div
+                    key={s.id}
+                    className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`h-2 w-2 shrink-0 rounded-full ${
+                          s.connected ? 'bg-emerald-400' : 'bg-slate-500'
+                        }`}
+                      />
+                      <span className="truncate font-semibold text-slate-200">{s.nickname}</span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {editingId === s.id ? (
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="text"
+                            maxLength={16}
+                            value={editingName}
+                            onChange={(e) => setEditingName(e.target.value)}
+                            className="w-24 rounded border border-indigo-500 bg-slate-900 px-1.5 py-0.5 text-xs text-slate-100 focus:outline-none"
+                          />
+                          <button
+                            onClick={() => submitEdit(s.id)}
+                            className="rounded bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white cursor-pointer"
+                          >
+                            保存
+                          </button>
+                          <button
+                            onClick={() => setEditingId(null)}
+                            className="rounded bg-slate-700 px-1.5 py-0.5 text-[10px] text-slate-200 cursor-pointer"
+                          >
+                            取消
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => startEdit(s)}
+                          className="rounded-lg border border-slate-700 bg-slate-800 p-1 text-slate-300 hover:bg-slate-700 cursor-pointer"
+                          title="修改用户 ID"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                      )}
+
+                      {canSwitchRole && (
+                        <button
+                          onClick={() => onSwitchRole(s.id, 'player')}
+                          disabled={playerSlotsFull}
+                          className="flex shrink-0 items-center gap-1 rounded-lg bg-cyan-600/80 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-cyan-500 disabled:opacity-40 cursor-pointer"
+                        >
+                          <ArrowRightLeft className="h-3 w-3" /> 转为玩家
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function BuildingDetailModal({ building, ownerName, onClose }) {
+  if (!building) return null;
+  const dependsOnStar = Boolean(building.dependsOnStar);
+  return (
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-sm rounded-2xl border border-emerald-500/50 bg-slate-900 p-4 shadow-2xl"
+      >
+        <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center gap-2 text-emerald-300">
+            <Building2 className="h-4 w-4" />
+            <h3 className="text-sm font-bold">{building.name}</h3>
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-200 cursor-pointer">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="space-y-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            {ownerName && (
+              <span className="rounded bg-slate-800 px-2 py-0.5 text-slate-300">
+                所属：{ownerName}
+              </span>
+            )}
+            <span className="rounded bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-amber-300 font-semibold">
+              建造费用：{building.cost}⚡
+            </span>
+            <span className="rounded bg-slate-800 px-2 py-0.5 text-slate-300">
+              拆除回收：{Math.floor(building.cost / 2)}⚡
+            </span>
+          </div>
+
+          <div
+            className={`rounded-lg border px-2.5 py-1.5 font-semibold ${
+              dependsOnStar
+                ? 'border-amber-500/40 bg-amber-950/40 text-amber-300'
+                : 'border-emerald-500/40 bg-emerald-950/40 text-emerald-300'
+            }`}
+          >
+            {dependsOnStar
+              ? '⚠️ 依赖恒星（所在星系恒星毁灭后失效）'
+              : '✅ 不依赖恒星（恒星毁灭后依然有效）'}
+          </div>
+
+          <p className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 text-slate-200 leading-relaxed">
+            {building.description}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function RulesModal({ open, onClose }) {
+  if (!open) return null;
+  return (
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[86vh] w-full max-w-2xl flex-col rounded-2xl border border-cyan-500/40 bg-slate-900 shadow-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3">
+          <div className="flex items-center gap-2 text-cyan-300">
+            <BookOpen className="h-5 w-5" />
+            <h3 className="text-base font-bold">《代号：黑暗森林》规则说明</h3>
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-200 cursor-pointer">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs text-slate-300 leading-relaxed">
+          <section>
+            <h4 className="font-bold text-cyan-300 mb-1">一、开局与回合流程</h4>
+            <ul className="list-disc pl-4 space-y-1">
+              <li>3~9 名玩家开局随机分配 1 个秘密母星（1~9号星系）、初始 <strong>4 张手牌</strong>、<strong>3 点能量</strong>。</li>
+              <li>每轮到自己回合开始时：自动 <strong>+1 基础能量</strong> + 面前有效发电建筑产电，并结算到期的在途打击。</li>
+              <li>回合内可自由进行多次操作（能量足够即可）：<strong>打出</strong>手牌（立即补 1 张）、单张<strong>弃置</strong>或批量<strong>换牌</strong>（立即补等量牌）、<strong>拆除</strong>建筑（回收一半能量，向下取整）。</li>
+              <li>点击<strong>【结束回合】</strong>后切换至下一位玩家；牌堆耗尽时会将废牌区与桌面已翻开广播牌重洗。</li>
+            </ul>
+          </section>
+
+          <section>
+            <h4 className="font-bold text-sky-300 mb-1">二、广播牌（无线电静默）</h4>
+            <ul className="list-disc pl-4 space-y-1">
+              <li>只能指定距离自己母星范围（1 / 2 / ∞）内的未清除星系。</li>
+              <li>母星正好为目标星系且无【监听基地】的玩家<strong>必须强制回应</strong>（无广播牌可【空牌回应】）；其余范围内玩家可自由【不回应】（不公屏播报）。</li>
+              <li>无人回应：广播牌暗置进废牌区，发布者 <strong>+1 能量</strong>。</li>
+              <li>有人回应（多人则发布者选 1 人）同时亮牌：双合作各 +3；一合作一伪装，伪装 +5 / 合作 0；双伪装各 0；回应者额外摸 1 张牌。</li>
+            </ul>
+          </section>
+
+          <section>
+            <h4 className="font-bold text-rose-300 mb-1">三、打击牌与延迟结算</h4>
+            <ul className="list-disc pl-4 space-y-1">
+              <li>打出后按真实母星到目标星系最短距离 D 轮保密飞行，再次轮到发射者回合时自动结算。</li>
+              <li><strong>热核打击（4费，1级）</strong>：未防御则淘汰；若被防御，随机摧毁目标 1 座建筑。</li>
+              <li><strong>光粒打击（6费，2级）</strong>：无论是否防御均毁灭目标恒星；无 2 级以上防御则淘汰。</li>
+              <li><strong>湮灭打击（8费，3级）</strong>：无论是否防御均毁灭目标恒星及全部建造牌；无量子幽灵则淘汰。</li>
+              <li><strong>降维打击（10费，∞级）</strong>：彻底清除目标星系，无法防御直接淘汰。</li>
+              <li><strong>科技锁死（4费，∞级）</strong>：不淘汰玩家，令目标弃掉手中所有建设牌。</li>
+              <li>淘汰玩家时，攻击者获得 <strong>剩余存活玩家数 × 3</strong> 能量。</li>
+            </ul>
+          </section>
+
+          <section>
+            <h4 className="font-bold text-emerald-300 mb-1">四、建设牌与威慑平衡</h4>
+            <ul className="list-disc pl-4 space-y-1">
+              <li>点击任意玩家（含自己）面前的建筑标签，可随时查看详细效果与是否依赖恒星。</li>
+              <li>恒星被毁后文明仍可存活，但依赖恒星的建筑（太阳能阵列、戴森球）停止产电；聚变反应堆、反物质引擎不依赖恒星。</li>
+              <li><strong>掩体星环</strong>防 ≤2 级打击，<strong>量子幽灵</strong>防 ≤3 级打击（均为永久建筑，除非被摧毁/拆除）。</li>
+              <li><strong>威慑平衡</strong>：仅剩 2 名存活玩家且发生打击宣告时，被打击方可亮牌反击，攻方可选择妥协达成共同胜利。</li>
+            </ul>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function GameOverModal({ gameState, isHost, onReset }) {
+  const [dismissed, setDismissed] = useState(false);
+  if (gameState.status !== 'ended' || !gameState.winnerInfo || dismissed) return null;
+
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+      <div className="w-full max-w-md rounded-2xl border border-amber-400/60 bg-slate-900 p-6 text-center shadow-2xl">
+        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/20 text-amber-400">
+          <Trophy className="h-6 w-6" />
+        </div>
+        <h3 className="text-lg font-bold text-slate-100 mb-2">对局结束</h3>
+        <p className="text-sm text-amber-200 mb-4">{gameState.winnerInfo.message}</p>
+        <div className="flex items-center justify-center gap-2">
+          {isHost && (
+            <button
+              onClick={onReset}
+              className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500 cursor-pointer"
+            >
+              重置对局
+            </button>
+          )}
+          <button
+            onClick={() => setDismissed(true)}
+            className="rounded-xl bg-slate-700 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-600 cursor-pointer"
+          >
+            查看桌面
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,371 @@
+import { useEffect, useState } from 'react';
+import { Eye, Sparkles, BookOpen } from 'lucide-react';
+import { socket, getSessionId, migrateSessionId } from './socket';
+import PortraitOverlay from './components/PortraitOverlay';
+import JoinScreen from './components/JoinScreen';
+import StarMapSVG from './components/StarMapSVG';
+import PlayerSeatCard from './components/PlayerSeatCard';
+import HandArea from './components/HandArea';
+import HostControlBar from './components/HostControlBar';
+import ChatDrawer from './components/ChatDrawer';
+import DanmakuLayer from './components/DanmakuLayer';
+import {
+  BroadcastResponseModal,
+  BroadcastSelectModal,
+  DeterrenceModal,
+  HostInspectHandModal,
+  HostConsoleModal,
+  BuildingDetailModal,
+  RulesModal,
+  GameOverModal,
+} from './components/Modals';
+
+export default function App() {
+  const [gameState, setGameState] = useState(null);
+  const [joinError, setJoinError] = useState('');
+  const [pendingApproval, setPendingApproval] = useState(false);
+  const [toast, setToast] = useState('');
+  const [showSecretStar, setShowSecretStar] = useState(true);
+  const [selectingTargetForCard, setSelectingTargetForCard] = useState(null);
+  const [inspectPlayerId, setInspectPlayerId] = useState(null);
+  const [showHostConsole, setShowHostConsole] = useState(false);
+  const [showRules, setShowRules] = useState(false);
+  const [inspectedBuilding, setInspectedBuilding] = useState(null);
+
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 3200);
+  };
+
+  useEffect(() => {
+    const onState = (state) => {
+      setPendingApproval(false);
+      setGameState(state);
+    };
+    const onApprovalResult = (res) => {
+      setPendingApproval(false);
+      if (!res?.approved) {
+        setJoinError(res?.reason || '入房申请被拒绝');
+      } else if (res?.forcedSpectator) {
+        showToast('对局已开始或已满员，已自动以观众身份进入');
+      }
+    };
+    socket.on('state_update', onState);
+    socket.on('approval_result', onApprovalResult);
+    return () => {
+      socket.off('state_update', onState);
+      socket.off('approval_result', onApprovalResult);
+    };
+  }, []);
+
+  const handleJoin = ({ roomId, nickname, role, password }) => {
+    return new Promise((resolve) => {
+      setJoinError('');
+      socket.emit(
+        'join_room',
+        {
+          roomId,
+          sessionId: getSessionId(roomId, nickname, role),
+          nickname,
+          role,
+          password,
+        },
+        (res) => {
+          if (res?.error) {
+            setJoinError(res.error);
+          } else if (res?.pendingApproval) {
+            setPendingApproval(true);
+          } else if (res?.forcedSpectator) {
+            showToast('对局已开始或已满员，已自动以观众身份进入');
+          }
+          resolve(res);
+        }
+      );
+    });
+  };
+
+  const emitAction = (event, payload = {}) => {
+    socket.emit(event, payload, (res) => {
+      if (res?.error) {
+        showToast(res.error);
+      }
+    });
+  };
+
+  if (!gameState) {
+    return (
+      <>
+        <PortraitOverlay />
+        <JoinScreen
+          onJoin={handleJoin}
+          error={joinError}
+          pendingApproval={pendingApproval}
+          onCancelApproval={() => {
+            socket.emit('cancel_join_request');
+            setPendingApproval(false);
+          }}
+        />
+      </>
+    );
+  }
+
+  const isHost = gameState.self.role === 'host';
+  const isPlayer = gameState.self.role === 'player';
+  const isSpectator = gameState.self.role === 'spectator';
+
+  const selfPlayer = isPlayer
+    ? gameState.players.find((p) => p.id === gameState.self.id)
+    : null;
+
+  // 环绕排列其他玩家（如果是玩家视角，把自己放在底部，其余玩家环绕左/上/右）
+  const surroundPlayers = isPlayer
+    ? gameState.players.filter((p) => p.id !== gameState.self.id)
+    : gameState.players;
+
+  // 将环绕玩家分配到 左 / 上 / 右 三个边缘区域
+  const leftPlayers = [];
+  const topPlayers = [];
+  const rightPlayers = [];
+  surroundPlayers.forEach((p, idx) => {
+    if (surroundPlayers.length <= 2) {
+      if (idx === 0) leftPlayers.push(p);
+      else rightPlayers.push(p);
+    } else if (idx % 3 === 0) {
+      leftPlayers.push(p);
+    } else if (idx % 3 === 1) {
+      topPlayers.push(p);
+    } else {
+      rightPlayers.push(p);
+    }
+  });
+
+  const handlePlayCard = (card) => {
+    if (card.category === 'broadcast' || card.category === 'strike') {
+      setSelectingTargetForCard(card);
+    } else {
+      emitAction('player_play_card', { cardId: card.id });
+    }
+  };
+
+  const handleSelectStar = (starId) => {
+    if (!selectingTargetForCard) return;
+    emitAction('player_play_card', {
+      cardId: selectingTargetForCard.id,
+      targetStar: starId,
+    });
+    setSelectingTargetForCard(null);
+  };
+
+  return (
+    <div className="relative flex h-screen w-screen flex-col justify-between bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-slate-900 via-slate-950 to-black p-2 gap-1.5 overflow-hidden">
+      <PortraitOverlay />
+
+      {/* 顶部信息条 + 顶部环绕玩家 */}
+      <div className="flex items-start justify-between gap-2 shrink-0 min-h-[42px]">
+        {/* 左上角房间信息 + 规则按钮 */}
+        <div className="flex items-center gap-2 rounded-xl border border-slate-800/80 bg-slate-900/80 backdrop-blur-md px-3 py-1.5 text-xs shrink-0">
+          <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
+          <span className="font-bold text-slate-100">黑暗森林</span>
+          <span className="text-slate-500">|</span>
+          <span className="text-slate-300">第 {gameState.roundNumber} 轮</span>
+          <span className="text-slate-500 hidden sm:inline">|</span>
+          <span className="text-cyan-300 hidden sm:inline">牌堆 {gameState.deckCount}</span>
+          <button
+            type="button"
+            onClick={() => setShowRules(true)}
+            className="ml-1 flex items-center gap-1 rounded-lg border border-cyan-500/30 bg-cyan-950/50 px-2 py-0.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-900/60 cursor-pointer"
+          >
+            <BookOpen className="h-3 w-3" /> 规则
+          </button>
+        </div>
+
+        {/* 顶部环绕玩家座位 */}
+        <div className="flex flex-1 items-start justify-center gap-2 overflow-x-auto px-2">
+          {topPlayers.map((p) => (
+            <PlayerSeatCard
+              key={p.id}
+              player={p}
+              isCurrentTurn={gameState.currentPlayerId === p.id}
+              isHost={isHost}
+              onGmAdjustEnergy={(pid, delta) => emitAction('gm_adjust_energy', { playerId: pid, delta })}
+              onGmForceDraw={(pid) => emitAction('gm_force_draw', { playerId: pid, count: 1 })}
+              onGmForceDiscard={(pid) => emitAction('gm_force_discard', { playerId: pid })}
+              onGmToggleEliminate={(pid) => emitAction('gm_toggle_eliminate', { playerId: pid })}
+              onGmInspectHand={(pl) => setInspectPlayerId(pl.id)}
+              onInspectBuilding={(building, ownerName) => setInspectedBuilding({ building, ownerName })}
+            />
+          ))}
+        </div>
+
+        {/* 占位避免被右上角聊天按钮遮挡 */}
+        <div className="w-20 shrink-0" />
+      </div>
+
+      {/* 中间主体区：左玩家 + 中央 SVG 星图 + 右玩家 */}
+      <div className="flex flex-1 min-h-0 items-stretch gap-2">
+        {/* 左侧玩家列 */}
+        {leftPlayers.length > 0 && (
+          <div className="flex flex-col justify-center gap-2 shrink-0 overflow-y-auto py-1">
+            {leftPlayers.map((p) => (
+              <PlayerSeatCard
+                key={p.id}
+                player={p}
+                isCurrentTurn={gameState.currentPlayerId === p.id}
+                isHost={isHost}
+                onGmAdjustEnergy={(pid, delta) => emitAction('gm_adjust_energy', { playerId: pid, delta })}
+                onGmForceDraw={(pid) => emitAction('gm_force_draw', { playerId: pid, count: 1 })}
+                onGmForceDiscard={(pid) => emitAction('gm_force_discard', { playerId: pid })}
+                onGmToggleEliminate={(pid) => emitAction('gm_toggle_eliminate', { playerId: pid })}
+                onGmInspectHand={(pl) => setInspectPlayerId(pl.id)}
+              />
+            ))}
+          </div>
+        )}
+
+        {/* 中央交互式 SVG 星图 */}
+        <div className="flex-1 min-w-0 min-h-0">
+          <StarMapSVG
+            gameState={gameState}
+            selfPlayer={selfPlayer}
+            showSecretStar={showSecretStar}
+            selectingTargetForCard={selectingTargetForCard}
+            onSelectStar={handleSelectStar}
+            onCancelTarget={() => setSelectingTargetForCard(null)}
+          />
+        </div>
+
+        {/* 右侧玩家列 */}
+        {rightPlayers.length > 0 && (
+          <div className="flex flex-col justify-center gap-2 shrink-0 overflow-y-auto py-1">
+            {rightPlayers.map((p) => (
+              <PlayerSeatCard
+                key={p.id}
+                player={p}
+                isCurrentTurn={gameState.currentPlayerId === p.id}
+                isHost={isHost}
+                onGmAdjustEnergy={(pid, delta) => emitAction('gm_adjust_energy', { playerId: pid, delta })}
+                onGmForceDraw={(pid) => emitAction('gm_force_draw', { playerId: pid, count: 1 })}
+                onGmForceDiscard={(pid) => emitAction('gm_force_discard', { playerId: pid })}
+                onGmToggleEliminate={(pid) => emitAction('gm_toggle_eliminate', { playerId: pid })}
+                onGmInspectHand={(pl) => setInspectPlayerId(pl.id)}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* 底部区域：按角色显示 */}
+      <div className="h-[106px] sm:h-[118px] shrink-0">
+        {isPlayer && (
+          <HandArea
+            gameState={gameState}
+            selfPlayer={selfPlayer}
+            showSecretStar={showSecretStar}
+            onToggleSecretStar={() => setShowSecretStar((v) => !v)}
+            onPlayCard={handlePlayCard}
+            onDiscardCard={(cardId) => emitAction('player_discard_card', { cardId })}
+            onSwapCards={(cardIds) => emitAction('player_swap_cards', { cardIds })}
+            onDemolishBuilding={(buildingId) => emitAction('player_demolish_building', { buildingId })}
+            onInspectBuilding={(building, ownerName) => setInspectedBuilding({ building, ownerName })}
+            onRenameSelf={(newNickname) => {
+              const oldName = selfPlayer.nickname;
+              socket.emit('player_rename_self', { newNickname }, (res) => {
+                if (res?.error) {
+                  showToast(res.error);
+                } else {
+                  migrateSessionId(gameState.roomId, oldName, newNickname, 'player');
+                }
+              });
+            }}
+            onEndTurn={() => emitAction('player_end_turn')}
+          />
+        )}
+
+        {isHost && (
+          <HostControlBar
+            gameState={gameState}
+            onStartGame={() => emitAction('gm_start_game')}
+            onNextTurn={() => emitAction('gm_next_turn')}
+            onResolveStrike={(strikeId) => emitAction('gm_resolve_strike', { strikeId })}
+            onEndGame={() => emitAction('gm_end_game')}
+            onResetGame={() => emitAction('gm_reset_game')}
+            onOpenConsole={() => setShowHostConsole(true)}
+          />
+        )}
+
+        {isSpectator && (
+          <div className="flex h-full w-full items-center justify-center gap-2 rounded-2xl border border-slate-800/70 bg-slate-900/70 text-sm text-slate-400">
+            <Eye className="h-4 w-4 text-cyan-400" />
+            <span>观战中（只读视角 · 无法查看秘密坐标与手牌）</span>
+          </div>
+        )}
+      </div>
+
+      {/* 系统公告弹幕层（不阻挡点击） */}
+      <DanmakuLayer messages={gameState.chatMessages || []} />
+
+      {/* 悬浮公共聊天抽屉 */}
+      <ChatDrawer
+        messages={gameState.chatMessages || []}
+        isHost={isHost}
+        onSendMessage={(payload) => emitAction('chat_message', payload)}
+      />
+
+      {/* Toast 提示 */}
+      {toast && (
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 rounded-xl border border-rose-400/50 bg-slate-900/95 px-4 py-2 text-xs font-semibold text-rose-200 shadow-xl">
+          {toast}
+        </div>
+      )}
+
+      {/* 交互弹窗 */}
+      <BroadcastResponseModal
+        gameState={gameState}
+        selfPlayer={selfPlayer}
+        onRespond={(payload) => emitAction('player_respond_broadcast', payload)}
+      />
+      <BroadcastSelectModal
+        gameState={gameState}
+        selfPlayer={selfPlayer}
+        onSelect={(responderId) => emitAction('player_select_broadcast_responder', { responderId })}
+      />
+      <DeterrenceModal
+        gameState={gameState}
+        selfPlayer={selfPlayer}
+        onRespond={(payload) => emitAction('player_respond_deterrence', payload)}
+      />
+      <HostInspectHandModal
+        player={(gameState.players || []).find((p) => p.id === inspectPlayerId) || null}
+        onClose={() => setInspectPlayerId(null)}
+        onForceDiscard={(pid, cid) => emitAction('gm_force_discard', { playerId: pid, cardId: cid })}
+      />
+      <HostConsoleModal
+        open={showHostConsole && isHost}
+        gameState={gameState}
+        onClose={() => setShowHostConsole(false)}
+        onSwitchRole={(targetId, targetRole) => emitAction('gm_switch_role', { targetId, targetRole })}
+        onRenameUser={(targetId, newNickname) => emitAction('gm_rename_user', { targetId, newNickname })}
+        onHandleApproval={(requestId, approve) => emitAction('gm_handle_approval', { requestId, approve })}
+        onToggleApproval={() => emitAction('gm_toggle_approval')}
+        onChangePassword={(newPassword) => {
+          socket.emit('gm_change_password', { newPassword }, (res) => {
+            if (res?.error) showToast(res.error);
+            else showToast('主持人密码已更新');
+          });
+        }}
+        onForceDiscard={(pid, cid) => emitAction('gm_force_discard', { playerId: pid, cardId: cid })}
+      />
+      <BuildingDetailModal
+        building={inspectedBuilding?.building}
+        ownerName={inspectedBuilding?.ownerName}
+        onClose={() => setInspectedBuilding(null)}
+      />
+      <RulesModal open={showRules} onClose={() => setShowRules(false)} />
+      <GameOverModal
+        gameState={gameState}
+        isHost={isHost}
+        onReset={() => emitAction('gm_reset_game')}
+      />
+    </div>
+  );
+}

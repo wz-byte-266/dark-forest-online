@@ -1,0 +1,303 @@
+import { useEffect, useRef, useState } from 'react';
+import { MessageSquare, Send, ChevronRight, Smile, GripHorizontal, Megaphone } from 'lucide-react';
+import { EMOJIS } from '../data/emojis';
+
+export default function ChatDrawer({ messages, isHost, onSendMessage }) {
+  const [open, setOpen] = useState(true);
+  const [text, setText] = useState('');
+  const [asDanmaku, setAsDanmaku] = useState(false);
+  const [showEmojis, setShowEmojis] = useState(false);
+  const [emojiSearch, setEmojiSearch] = useState('');
+  const [lastSeenCount, setLastSeenCount] = useState(messages.length);
+  const endRef = useRef(null);
+
+  const [box, setBox] = useState(() => {
+    const w = typeof window !== 'undefined' ? Math.min(340, window.innerWidth - 16) : 320;
+    const h = typeof window !== 'undefined' ? Math.min(Math.round(window.innerHeight * 0.68), window.innerHeight - 24) : 400;
+    const x = typeof window !== 'undefined' ? Math.max(8, window.innerWidth - w - 8) : 8;
+    return { x, y: 8, w, h };
+  });
+
+  const actionRef = useRef(null);
+
+  useEffect(() => {
+    const onPointerMove = (e) => {
+      const act = actionRef.current;
+      if (!act) return;
+      const dx = e.clientX - act.startX;
+      const dy = e.clientY - act.startY;
+      const maxW = window.innerWidth - 16;
+      const maxH = window.innerHeight - 16;
+
+      if (act.type === 'drag') {
+        const nextX = Math.min(Math.max(8, act.orig.x + dx), window.innerWidth - act.orig.w - 8);
+        const nextY = Math.min(Math.max(8, act.orig.y + dy), window.innerHeight - act.orig.h - 8);
+        setBox((prev) => ({ ...prev, x: nextX, y: nextY }));
+      } else if (act.type === 'resize-br') {
+        const nextW = Math.min(maxW - act.orig.x, Math.max(220, act.orig.w + dx));
+        const nextH = Math.min(maxH - act.orig.y, Math.max(200, act.orig.h + dy));
+        setBox((prev) => ({ ...prev, w: nextW, h: nextH }));
+      } else if (act.type === 'resize-bl') {
+        const rawW = act.orig.w - dx;
+        const clampedW = Math.min(act.orig.x + act.orig.w - 8, Math.max(220, rawW));
+        const nextX = act.orig.x + (act.orig.w - clampedW);
+        const nextH = Math.min(maxH - act.orig.y, Math.max(200, act.orig.h + dy));
+        setBox((prev) => ({ ...prev, x: nextX, w: clampedW, h: nextH }));
+      }
+    };
+
+    const onPointerUp = () => {
+      actionRef.current = null;
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (open) {
+      setLastSeenCount(messages.length);
+      endRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages.length, open]);
+
+  const unread = open ? 0 : Math.max(0, messages.length - lastSeenCount);
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!text.trim()) return;
+    onSendMessage({ text: text.trim(), asDanmaku: isHost && asDanmaku });
+    setText('');
+  };
+
+  const handleSendEmoji = (emoji) => {
+    onSendMessage({ text: '', imageUrl: emoji.url });
+    setShowEmojis(false);
+    setEmojiSearch('');
+  };
+
+  const filteredEmojis = emojiSearch.trim()
+    ? EMOJIS.filter((e) => e.name.toLowerCase().includes(emojiSearch.trim().toLowerCase()))
+    : EMOJIS;
+
+  if (!open) {
+    return (
+      <button
+        onClick={() => setOpen(true)}
+        className="fixed top-2 right-2 z-30 flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-900/85 backdrop-blur-md px-3 py-1.5 text-xs font-semibold text-slate-200 shadow-lg hover:bg-slate-800 cursor-pointer"
+      >
+        <MessageSquare className="h-3.5 w-3.5 text-cyan-400" />
+        <span>频道</span>
+        {unread > 0 && (
+          <span className="rounded-full bg-rose-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
+            {unread}
+          </span>
+        )}
+      </button>
+    );
+  }
+
+  return (
+    <div
+      style={{
+        left: `${box.x}px`,
+        top: `${box.y}px`,
+        width: `${box.w}px`,
+        height: `${box.h}px`,
+      }}
+      className="fixed z-30 flex flex-col rounded-2xl border border-slate-700/80 bg-slate-950/90 backdrop-blur-md shadow-2xl"
+    >
+      {/* 可拖动标题栏 */}
+      <div
+        onPointerDown={(e) => {
+          actionRef.current = {
+            type: 'drag',
+            startX: e.clientX,
+            startY: e.clientY,
+            orig: { ...box },
+          };
+        }}
+        className="flex items-center justify-between border-b border-slate-800 px-3 py-2 cursor-move touch-none select-none"
+      >
+        <div className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-slate-200">
+          <GripHorizontal className="h-4 w-4 text-slate-400" />
+          <MessageSquare className="h-4 w-4 text-cyan-400" />
+          <span>公共频道 & 战报</span>
+        </div>
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => setOpen(false)}
+          className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200 cursor-pointer"
+          title="收起聊天"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-2.5 space-y-2 text-xs">
+        {messages.map((m) => {
+          if (m.type === 'alert') {
+            return (
+              <div
+                key={m.id}
+                className="rounded-lg border border-amber-500/30 bg-amber-950/40 px-2 py-1 text-amber-200 leading-relaxed"
+              >
+                {m.text}
+              </div>
+            );
+          }
+          if (m.type === 'system') {
+            return (
+              <div
+                key={m.id}
+                className="rounded-lg bg-slate-900/80 px-2 py-1 text-cyan-300/90 leading-relaxed"
+              >
+                {m.text}
+              </div>
+            );
+          }
+          const roleBadge =
+            m.senderRole === 'host'
+              ? 'text-indigo-300'
+              : m.senderRole === 'spectator'
+              ? 'text-slate-400'
+              : 'text-emerald-300';
+          return (
+            <div key={m.id} className="leading-relaxed break-words">
+              <span className={`font-bold ${roleBadge}`}>
+                {m.senderRole === 'host' ? '[GM]' : m.senderRole === 'spectator' ? '[观众]' : ''}
+                {m.senderName}:{' '}
+              </span>
+              {m.text && <span className="text-slate-200">{m.text}</span>}
+              {m.imageUrl && (
+                <div className="mt-1">
+                  <img
+                    src={m.imageUrl}
+                    alt="表情包"
+                    loading="lazy"
+                    className="max-h-28 max-w-[140px] rounded-lg border border-slate-700/60 bg-slate-900 object-contain"
+                  />
+                </div>
+              )}
+            </div>
+          );
+        })}
+        <div ref={endRef} />
+      </div>
+
+      {/* 表情包选择面板 */}
+      {showEmojis && (
+        <div className="border-t border-slate-800 bg-slate-900/95 p-2">
+          <input
+            type="text"
+            placeholder="搜索表情包..."
+            value={emojiSearch}
+            onChange={(e) => setEmojiSearch(e.target.value)}
+            className="mb-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+          />
+          <div className="grid grid-cols-4 gap-1.5 max-h-44 overflow-y-auto pr-0.5">
+            {filteredEmojis.map((em) => (
+              <button
+                key={em.url}
+                type="button"
+                onClick={() => handleSendEmoji(em)}
+                title={em.name}
+                className="flex flex-col items-center rounded-lg border border-slate-800 bg-slate-950/70 p-1 hover:border-cyan-500/60 hover:bg-slate-800 cursor-pointer"
+              >
+                <img
+                  src={em.url}
+                  alt={em.name}
+                  loading="lazy"
+                  className="h-10 w-10 object-contain rounded"
+                />
+                <span className="mt-0.5 w-full truncate text-center text-[10px] text-slate-300">
+                  {em.name}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="flex items-center gap-1.5 border-t border-slate-800 p-2">
+        <button
+          type="button"
+          onClick={() => setShowEmojis((v) => !v)}
+          className={`rounded-lg p-1.5 transition cursor-pointer ${
+            showEmojis ? 'bg-cyan-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+          }`}
+          title="表情包"
+        >
+          <Smile className="h-4 w-4" />
+        </button>
+        {isHost && (
+          <button
+            type="button"
+            onClick={() => setAsDanmaku((v) => !v)}
+            className={`rounded-lg p-1.5 transition cursor-pointer ${
+              asDanmaku
+                ? 'bg-amber-500 text-slate-950 font-bold'
+                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+            }`}
+            title={asDanmaku ? '弹幕模式已开启（发送全屏弹幕）' : '点击开启全屏弹幕发送'}
+          >
+            <Megaphone className="h-4 w-4" />
+          </button>
+        )}
+        <input
+          type="text"
+          maxLength={300}
+          placeholder={isHost && asDanmaku ? '发送全屏弹幕公告...' : '发送消息...'}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          className="flex-1 min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+        />
+        <button
+          type="submit"
+          className="rounded-lg bg-cyan-600 p-1.5 text-white hover:bg-cyan-500 cursor-pointer"
+        >
+          <Send className="h-3.5 w-3.5" />
+        </button>
+      </form>
+
+      {/* 左下角与右下角缩放手柄 */}
+      <div
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          actionRef.current = {
+            type: 'resize-bl',
+            startX: e.clientX,
+            startY: e.clientY,
+            orig: { ...box },
+          };
+        }}
+        title="拖拽缩放"
+        className="absolute bottom-0 left-0 h-4 w-4 cursor-nesw-resize touch-none flex items-end justify-start p-0.5"
+      >
+        <span className="h-2 w-2 border-b-2 border-l-2 border-slate-500/80 rounded-bl-sm" />
+      </div>
+      <div
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          actionRef.current = {
+            type: 'resize-br',
+            startX: e.clientX,
+            startY: e.clientY,
+            orig: { ...box },
+          };
+        }}
+        title="拖拽缩放"
+        className="absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize touch-none flex items-end justify-end p-0.5"
+      >
+        <span className="h-2 w-2 border-b-2 border-r-2 border-slate-500/80 rounded-br-sm" />
+      </div>
+    </div>
+  );
+}
