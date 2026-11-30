@@ -95,9 +95,7 @@ export function BroadcastSelectModal({ gameState, selfPlayer, onSelect }) {
               onClick={() => onSelect(r.playerId)}
               className="flex w-full items-center justify-between rounded-xl border border-sky-500/40 bg-sky-950/40 px-3 py-2.5 text-xs font-bold text-slate-100 hover:bg-sky-900/60 cursor-pointer"
             >
-              <span>
-                {r.nickname} {r.isEmptyResponse ? '（空牌回应）' : '（已出牌）'}
-              </span>
+              <span>{r.nickname}（已回应）</span>
               <span className="rounded bg-sky-600 px-2 py-0.5 text-[11px]">选定结算</span>
             </button>
           ))}

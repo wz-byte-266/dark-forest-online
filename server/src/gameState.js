@@ -1006,10 +1006,11 @@ export function respondBroadcast(room, playerId, { decline, cardId, isEmptyRespo
       return { error: '你手中有广播牌，请使用广播牌回应' };
     }
     pb.responses[playerId] = { declined: false, card: null, isEmptyResponse: true };
+    // 不在回应阶段暴露为空牌，等被选择亮牌结算时再公布
     addChatMessage(room, {
       senderName: '系统',
       senderRole: 'system',
-      text: `📡 【${player.nickname}】选择了【空牌回应】。`,
+      text: `📡 【${player.nickname}】已背面打出广播牌进行回应！`,
       type: 'system',
     });
   } else {
@@ -1557,7 +1558,7 @@ export function getClientView(room, client) {
           nickname: pObj ? pObj.nickname : '未知',
           answered: Boolean(resp),
           declined: resp ? resp.declined : false,
-          isEmptyResponse: resp ? resp.isEmptyResponse : false,
+          isEmptyResponse: isHost && resp ? resp.isEmptyResponse : false,
         };
       });
 

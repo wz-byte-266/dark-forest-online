@@ -194,10 +194,12 @@ export default function App() {
           >
             <BookOpen className="h-3 w-3" /> 规则
           </button>
+          {/* 占位避免被右上角悬浮聊天按钮遮挡 */}
+          <div className="w-[68px] shrink-0" />
         </div>
 
         {surroundPlayers.length > 0 && (
-          <div className="flex items-stretch gap-1.5 overflow-x-auto pb-0.5">
+          <div className="flex items-stretch gap-1.5 overflow-x-auto overflow-y-auto max-h-[28dvh] pb-0.5">
             {surroundPlayers.map(renderSeatCard)}
           </div>
         )}
@@ -231,9 +233,9 @@ export default function App() {
         <div className="w-20 shrink-0" />
       </div>
 
-      {/* 移动端竖屏中间区：上方星图 + 下方内嵌聊天日志 */}
-      <div className="flex md:hidden flex-1 min-h-0 flex-col gap-1.5">
-        <div className="flex-[1.1] min-h-[160px] w-full">
+      {/* 移动端竖屏中间区：星图占满可用空间，聊天窗口改为悬浮 */}
+      <div className="flex md:hidden flex-1 min-h-0 flex-col">
+        <div className="flex-1 min-h-[160px] w-full">
           <StarMapSVG
             gameState={gameState}
             selfPlayer={selfPlayer}
@@ -241,14 +243,6 @@ export default function App() {
             selectingTargetForCard={selectingTargetForCard}
             onSelectStar={handleSelectStar}
             onCancelTarget={() => setSelectingTargetForCard(null)}
-          />
-        </div>
-        <div className="flex-1 min-h-[115px] w-full">
-          <ChatDrawer
-            inline
-            messages={gameState.chatMessages || []}
-            isHost={isHost}
-            onSendMessage={(payload) => emitAction('chat_message', payload)}
           />
         </div>
       </div>
@@ -332,14 +326,12 @@ export default function App() {
       {/* 系统公告弹幕层（不阻挡点击） */}
       <DanmakuLayer messages={gameState.chatMessages || []} />
 
-      {/* 桌面端悬浮公共聊天抽屉 */}
-      <div className="hidden md:block">
-        <ChatDrawer
-          messages={gameState.chatMessages || []}
-          isHost={isHost}
-          onSendMessage={(payload) => emitAction('chat_message', payload)}
-        />
-      </div>
+      {/* 悬浮公共聊天抽屉（桌面端与移动端竖屏通用，可折叠/拖动/缩放） */}
+      <ChatDrawer
+        messages={gameState.chatMessages || []}
+        isHost={isHost}
+        onSendMessage={(payload) => emitAction('chat_message', payload)}
+      />
 
       {/* Toast 提示 */}
       {toast && (

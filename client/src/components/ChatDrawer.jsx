@@ -12,9 +12,18 @@ export default function ChatDrawer({ messages, isHost, onSendMessage, inline = f
   const endRef = useRef(null);
 
   const [box, setBox] = useState(() => {
-    const w = typeof window !== 'undefined' ? Math.min(340, window.innerWidth - 16) : 320;
-    const h = typeof window !== 'undefined' ? Math.min(Math.round(window.innerHeight * 0.68), window.innerHeight - 24) : 400;
-    const x = typeof window !== 'undefined' ? Math.max(8, window.innerWidth - w - 8) : 8;
+    if (typeof window === 'undefined') return { x: 8, y: 8, w: 320, h: 400 };
+    const isMobile = window.innerWidth < 768;
+    if (isMobile) {
+      const w = Math.min(320, window.innerWidth - 16);
+      const h = Math.min(260, Math.max(180, Math.round(window.innerHeight * 0.36)));
+      const x = Math.max(8, window.innerWidth - w - 8);
+      const y = Math.max(8, Math.round(window.innerHeight * 0.52) - Math.round(h / 2));
+      return { x, y, w, h };
+    }
+    const w = Math.min(340, window.innerWidth - 16);
+    const h = Math.min(Math.round(window.innerHeight * 0.68), window.innerHeight - 24);
+    const x = Math.max(8, window.innerWidth - w - 8);
     return { x, y: 8, w, h };
   });
 
@@ -30,18 +39,18 @@ export default function ChatDrawer({ messages, isHost, onSendMessage, inline = f
       const maxH = window.innerHeight - 16;
 
       if (act.type === 'drag') {
-        const nextX = Math.min(Math.max(8, act.orig.x + dx), window.innerWidth - act.orig.w - 8);
-        const nextY = Math.min(Math.max(8, act.orig.y + dy), window.innerHeight - act.orig.h - 8);
+        const nextX = Math.min(Math.max(8, act.orig.x + dx), Math.max(8, window.innerWidth - act.orig.w - 8));
+        const nextY = Math.min(Math.max(8, act.orig.y + dy), Math.max(8, window.innerHeight - act.orig.h - 8));
         setBox((prev) => ({ ...prev, x: nextX, y: nextY }));
       } else if (act.type === 'resize-br') {
-        const nextW = Math.min(maxW - act.orig.x, Math.max(220, act.orig.w + dx));
-        const nextH = Math.min(maxH - act.orig.y, Math.max(200, act.orig.h + dy));
+        const nextW = Math.min(maxW - act.orig.x, Math.max(200, act.orig.w + dx));
+        const nextH = Math.min(maxH - act.orig.y, Math.max(160, act.orig.h + dy));
         setBox((prev) => ({ ...prev, w: nextW, h: nextH }));
       } else if (act.type === 'resize-bl') {
         const rawW = act.orig.w - dx;
-        const clampedW = Math.min(act.orig.x + act.orig.w - 8, Math.max(220, rawW));
+        const clampedW = Math.min(act.orig.x + act.orig.w - 8, Math.max(200, rawW));
         const nextX = act.orig.x + (act.orig.w - clampedW);
-        const nextH = Math.min(maxH - act.orig.y, Math.max(200, act.orig.h + dy));
+        const nextH = Math.min(maxH - act.orig.y, Math.max(160, act.orig.h + dy));
         setBox((prev) => ({ ...prev, x: nextX, w: clampedW, h: nextH }));
       }
     };
@@ -50,13 +59,27 @@ export default function ChatDrawer({ messages, isHost, onSendMessage, inline = f
       actionRef.current = null;
     };
 
+    const onResize = () => {
+      setBox((prev) => {
+        const maxW = Math.max(200, window.innerWidth - 16);
+        const maxH = Math.max(160, window.innerHeight - 16);
+        const w = Math.min(prev.w, maxW);
+        const h = Math.min(prev.h, maxH);
+        const x = Math.min(Math.max(8, prev.x), Math.max(8, window.innerWidth - w - 8));
+        const y = Math.min(Math.max(8, prev.y), Math.max(8, window.innerHeight - h - 8));
+        return { x, y, w, h };
+      });
+    };
+
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);
+    window.addEventListener('resize', onResize);
     return () => {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
+      window.removeEventListener('resize', onResize);
     };
   }, []);
 
@@ -297,9 +320,9 @@ export default function ChatDrawer({ messages, isHost, onSendMessage, inline = f
               };
             }}
             title="拖拽缩放"
-            className="absolute bottom-0 left-0 h-4 w-4 cursor-nesw-resize touch-none flex items-end justify-start p-0.5"
+            className="absolute bottom-0 left-0 h-7 w-7 md:h-5 md:w-5 cursor-nesw-resize touch-none flex items-end justify-start p-1"
           >
-            <span className="h-2 w-2 border-b-2 border-l-2 border-slate-500/80 rounded-bl-sm" />
+            <span className="h-2.5 w-2.5 border-b-2 border-l-2 border-slate-500/80 rounded-bl-sm" />
           </div>
           <div
             onPointerDown={(e) => {
@@ -312,9 +335,9 @@ export default function ChatDrawer({ messages, isHost, onSendMessage, inline = f
               };
             }}
             title="拖拽缩放"
-            className="absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize touch-none flex items-end justify-end p-0.5"
+            className="absolute bottom-0 right-0 h-7 w-7 md:h-5 md:w-5 cursor-nwse-resize touch-none flex items-end justify-end p-1"
           >
-            <span className="h-2 w-2 border-b-2 border-r-2 border-slate-500/80 rounded-br-sm" />
+            <span className="h-2.5 w-2.5 border-b-2 border-r-2 border-slate-500/80 rounded-br-sm" />
           </div>
         </>
       )}
