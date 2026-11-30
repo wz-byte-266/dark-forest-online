@@ -140,7 +140,7 @@ export const CARD_TEMPLATES = [
     level: Infinity,
     strikeType: 'tech_lock',
     count: 3,
-    description: '∞级打击：生效时目标星系玩家弃掉手中所有建造牌，不影响生存。',
+    description: '∞级打击：立即生效，目标星系玩家弃掉手中与面前所有建造牌，不影响生存。',
   },
 
   // 3. 建设牌（27张）

@@ -472,6 +472,39 @@ function checkVictoryCondition(room) {
   return false;
 }
 
+function applyTechLock(room, attackerName, cardName, targetStar, immediate = false) {
+  const victims = room.players.filter((p) => p.alive && p.starId === targetStar);
+  const logParts = [
+    immediate
+      ? `💥 【${attackerName}】向 ${targetStar} 号星系发动【${cardName}】（立即生效）！`
+      : `💥 【${cardName}】（${attackerName} 发射）抵达 ${targetStar} 号星系！`,
+  ];
+
+  if (victims.length === 0) {
+    logParts.push('该星系暂无文明，打击落空。');
+  } else {
+    for (const v of victims) {
+      const handBuildingCards = v.hand.filter((c) => c.category === 'building');
+      v.hand = v.hand.filter((c) => c.category !== 'building');
+      const tableBuildings = [...v.buildings];
+      v.buildings = [];
+      const totalDiscarded = handBuildingCards.length + tableBuildings.length;
+      if (totalDiscarded > 0) {
+        room.discardPile.push(...handBuildingCards, ...tableBuildings);
+      }
+      logParts.push(
+        `【${v.nickname}】遭到科技锁死，弃置了手中 ${handBuildingCards.length} 张与面前 ${tableBuildings.length} 座建造牌！`
+      );
+    }
+  }
+  addChatMessage(room, {
+    senderName: '系统',
+    senderRole: 'system',
+    text: logParts.join(' '),
+    type: 'alert',
+  });
+}
+
 export function resolveStrike(room, strikeId) {
   const idx = room.inTransitStrikes.findIndex((s) => s.id === strikeId);
   if (idx === -1) return { error: '未找到该在途打击' };
@@ -496,32 +529,9 @@ export function resolveStrike(room, strikeId) {
     `💥 【${strike.cardName}】（${strike.attackerName} 发射）抵达 ${targetStar} 号星系！`,
   ];
 
-  // 科技锁死：只弃置手中所有建造牌，不影响生存
+  // 科技锁死：只弃置手中与面前所有建造牌，不影响生存
   if (strike.strikeType === 'tech_lock') {
-    if (victims.length === 0) {
-      logParts.push('该星系暂无文明，打击落空。');
-    } else {
-      for (const v of victims) {
-        const handBuildingCards = v.hand.filter((c) => c.category === 'building');
-        v.hand = v.hand.filter((c) => c.category !== 'building');
-        const tableBuildings = [...v.buildings];
-        v.buildings = [];
-        const totalDiscarded = handBuildingCards.length + tableBuildings.length;
-        if (totalDiscarded > 0) {
-          room.discardPile.push(...handBuildingCards, ...tableBuildings);
-        }
-        const drawn = totalDiscarded > 0 ? drawCards(room, v, totalDiscarded) : [];
-        logParts.push(
-          `【${v.nickname}】遭到科技锁死，弃置了手中 ${handBuildingCards.length} 张与面前 ${tableBuildings.length} 座建造牌${drawn.length > 0 ? `（并补充 ${drawn.length} 张手牌）` : ''}！`
-        );
-      }
-    }
-    addChatMessage(room, {
-      senderName: '系统',
-      senderRole: 'system',
-      text: logParts.join(' '),
-      type: 'alert',
-    });
+    applyTechLock(room, strike.attackerName, strike.cardName, targetStar, false);
     return { ok: true };
   }
 
@@ -636,6 +646,21 @@ function eliminatePlayer(room, victim, attacker, logParts) {
 export function advanceTurn(room) {
   if (room.status !== 'playing') return { error: '游戏未在进行中' };
 
+  // 当前玩家回合结束时，将手牌补充至 4 张
+  const endingPlayer = room.players[room.currentTurnIndex];
+  if (endingPlayer && endingPlayer.alive && endingPlayer.hand.length < 4) {
+    const need = 4 - endingPlayer.hand.length;
+    const drawn = drawCards(room, endingPlayer, need);
+    if (drawn.length > 0) {
+      addChatMessage(room, {
+        senderName: '系统',
+        senderRole: 'system',
+        text: `🃏 【${endingPlayer.nickname}】回合结束，补充了 ${drawn.length} 张手牌（当前 ${endingPlayer.hand.length} 张）。`,
+        type: 'system',
+      });
+    }
+  }
+
   // 寻找下一个存活玩家
   const total = room.players.length;
   let nextIdx = room.currentTurnIndex;
@@ -731,12 +756,11 @@ export function swapCards(room, playerId, cardIds) {
   current.hand = current.hand.filter((c) => !idSet.has(c.id));
   room.discardPile.push(...toDiscard);
   room.discardsThisTurn = (room.discardsThisTurn || 0) + toDiscard.length;
-  const drawn = drawCards(room, current, toDiscard.length);
 
   addChatMessage(room, {
     senderName: '系统',
     senderRole: 'system',
-    text: `🃏 【${current.nickname}】遗弃了 ${toDiscard.length} 张手牌，立即补回 ${drawn.length} 张。`,
+    text: `🃏 【${current.nickname}】遗弃了 ${toDiscard.length} 张手牌。`,
     type: 'system',
   });
   return { ok: true };
@@ -792,12 +816,11 @@ export function playCard(room, playerId, cardId, targetStar = null) {
     }
   }
 
-  // 扣除能量与手牌，并立即补充 1 张手牌
+  // 扣除能量与手牌（回合结束时统一补至 4 张）
   current.energy -= card.cost;
   current.hand.splice(cardIdx, 1);
   room.turnActionMode = 'play';
   room.cardsPlayedThisTurn += 1;
-  drawCards(room, current, 1);
 
   // 1. 广播牌处理
   if (card.category === 'broadcast') {
@@ -901,13 +924,12 @@ export function playCard(room, playerId, cardId, targetStar = null) {
       const totalDiscarded = handBuildingCards.length + tableBuildings.length;
       if (totalDiscarded > 0) {
         room.discardPile.push(...handBuildingCards, ...tableBuildings);
-        drawCards(room, current, totalDiscarded);
       }
       room.discardPile.push(card);
       addChatMessage(room, {
         senderName: '系统',
         senderRole: 'system',
-        text: `🚀 【${current.nickname}】启动【光速飞船】进行星际跃迁！已脱离原星系，清空所有能量、手中 ${handBuildingCards.length} 张与面前 ${tableBuildings.length} 座建造牌${totalDiscarded > 0 ? `（并补充 ${totalDiscarded} 张手牌）` : ''}。`,
+        text: `🚀 【${current.nickname}】启动【光速飞船】进行星际跃迁！已脱离原星系，清空所有能量、手中 ${handBuildingCards.length} 张与面前 ${tableBuildings.length} 座建造牌。`,
         type: 'alert',
       });
       return { ok: true };
@@ -927,6 +949,10 @@ export function playCard(room, playerId, cardId, targetStar = null) {
 }
 
 function enqueueStrike(room, attacker, card, targetStar, secretCounter = false) {
+  if (card.strikeType === 'tech_lock') {
+    applyTechLock(room, attacker.nickname, card.name, targetStar, true);
+    return;
+  }
   const dist = getShortestDistance(attacker.starId, targetStar, room.clearedStars);
   const effectiveDist = dist <= 0 ? 1 : dist;
   const strikeObj = {
@@ -1091,12 +1117,11 @@ function settleBroadcastPair(room, responderId) {
 
     broadcaster.energy += bGain;
     responder.energy += rGain;
-    drawCards(room, responder, 1);
 
     addChatMessage(room, {
       senderName: '系统',
       senderRole: 'system',
-      text: `📡 广播亮牌结算！【${broadcaster.nickname}】(${pb.card.name}, +${bGain}能量) vs 【${responder.nickname}】(${respInfo.card.name}, +${rGain}能量)，回应者补 1 张牌！`,
+      text: `📡 广播亮牌结算！【${broadcaster.nickname}】(${pb.card.name}, +${bGain}能量) vs 【${responder.nickname}】(${respInfo.card.name}, +${rGain}能量)！`,
       type: 'alert',
     });
   }

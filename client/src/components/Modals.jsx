@@ -657,8 +657,8 @@ export function RulesModal({ open, onClose }) {
             <ul className="list-disc pl-4 space-y-1">
               <li>3~9 名玩家开局随机分配 1 个秘密母星（1~9号星系）、初始 <strong>4 张手牌</strong>、<strong>3 点能量</strong>。</li>
               <li>每轮到自己回合开始时：自动 <strong>+1 基础能量</strong> + 面前有效发电建筑产电，并结算到期的在途打击。</li>
-              <li>回合内可自由进行多次操作（能量足够即可）：<strong>打出</strong>手牌（立即补 1 张）、单张<strong>弃置</strong>或批量<strong>换牌</strong>（立即补等量牌）、<strong>拆除</strong>建筑（回收一半能量，向下取整）。</li>
-              <li>点击<strong>【结束回合】</strong>后切换至下一位玩家；牌堆耗尽时会将废牌区与桌面已翻开广播牌重洗。</li>
+              <li>回合内可自由进行多次操作（能量足够即可）：<strong>打出</strong>手牌、单张<strong>弃置</strong>或批量<strong>换牌</strong>、<strong>拆除</strong>建筑（回收一半能量，向下取整）。出牌、弃牌或被摧毁手牌后均不立即补牌。</li>
+              <li>点击<strong>【结束回合】</strong>时将手牌补充至 <strong>4 张</strong>，随后切换至下一位玩家；牌堆耗尽时会将废牌区与桌面已翻开广播牌重洗。</li>
             </ul>
           </section>
 
@@ -668,7 +668,7 @@ export function RulesModal({ open, onClose }) {
               <li>只能指定距离自己母星范围（1 / 2 / ∞）内的未清除星系。</li>
               <li>母星正好为目标星系且无【监听基地】的玩家，若<strong>手中有广播牌则必须强制回应</strong>（无广播牌时可自由选择【空牌回应】或【不回应】）；其余范围内玩家可自由【不回应】（不公屏播报）。</li>
               <li>无人回应：广播牌暗置进废牌区，发布者 <strong>+1 能量</strong>。</li>
-              <li>有人回应（多人则发布者选 1 人）同时亮牌：双合作各 +3；一合作一伪装，伪装 +5 / 合作 0；双伪装各 0；回应者额外摸 1 张牌。</li>
+              <li>有人回应（多人则发布者选 1 人）同时亮牌：双合作各 +3；一合作一伪装，伪装 +5 / 合作 0；双伪装各 0。</li>
             </ul>
           </section>
 
@@ -680,7 +680,7 @@ export function RulesModal({ open, onClose }) {
               <li><strong>光粒打击（6费，2级）</strong>：无论是否防御均毁灭目标恒星；无 2 级以上防御则淘汰。</li>
               <li><strong>湮灭打击（8费，3级）</strong>：无论是否防御均毁灭目标恒星及全部建造牌；无量子幽灵则淘汰。</li>
               <li><strong>降维打击（10费，∞级）</strong>：彻底清除目标星系，无法防御直接淘汰。</li>
-              <li><strong>科技锁死（4费，∞级）</strong>：不淘汰玩家，令目标弃掉手中所有建设牌。</li>
+              <li><strong>科技锁死（4费，∞级）</strong>：<strong>立即生效</strong>，不淘汰玩家，令目标弃掉手中与面前所有建设牌。</li>
               <li>淘汰玩家时，攻击者获得 <strong>剩余存活玩家数 × 3</strong> 能量。</li>
             </ul>
           </section>

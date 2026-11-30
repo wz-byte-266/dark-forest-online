@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Eye, Sparkles, BookOpen } from 'lucide-react';
 import { socket, getSessionId, migrateSessionId } from './socket';
-import PortraitOverlay from './components/PortraitOverlay';
 import JoinScreen from './components/JoinScreen';
 import StarMapSVG from './components/StarMapSVG';
 import PlayerSeatCard from './components/PlayerSeatCard';
@@ -94,18 +93,15 @@ export default function App() {
 
   if (!gameState) {
     return (
-      <>
-        <PortraitOverlay />
-        <JoinScreen
-          onJoin={handleJoin}
-          error={joinError}
-          pendingApproval={pendingApproval}
-          onCancelApproval={() => {
-            socket.emit('cancel_join_request');
-            setPendingApproval(false);
-          }}
-        />
-      </>
+      <JoinScreen
+        onJoin={handleJoin}
+        error={joinError}
+        pendingApproval={pendingApproval}
+        onCancelApproval={() => {
+          socket.emit('cancel_join_request');
+          setPendingApproval(false);
+        }}
+      />
     );
   }
 
@@ -156,12 +152,59 @@ export default function App() {
     setSelectingTargetForCard(null);
   };
 
-  return (
-    <div className="relative flex h-screen w-screen flex-col justify-between bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-slate-900 via-slate-950 to-black p-2 gap-1.5 overflow-hidden">
-      <PortraitOverlay />
+  const currentTurnPlayer = gameState.players.find((p) => p.id === gameState.currentPlayerId);
 
-      {/* 顶部信息条 + 顶部环绕玩家 */}
-      <div className="flex items-start justify-between gap-2 shrink-0 min-h-[42px]">
+  const renderSeatCard = (p) => (
+    <PlayerSeatCard
+      key={p.id}
+      player={p}
+      isCurrentTurn={gameState.currentPlayerId === p.id}
+      isHost={isHost}
+      onGmAdjustEnergy={(pid, delta) => emitAction('gm_adjust_energy', { playerId: pid, delta })}
+      onGmForceDraw={(pid) => emitAction('gm_force_draw', { playerId: pid, count: 1 })}
+      onGmForceDiscard={(pid) => emitAction('gm_force_discard', { playerId: pid })}
+      onGmToggleEliminate={(pid) => emitAction('gm_toggle_eliminate', { playerId: pid })}
+      onGmInspectHand={(pl) => setInspectPlayerId(pl.id)}
+      onInspectBuilding={(building, ownerName) => setInspectedBuilding({ building, ownerName })}
+    />
+  );
+
+  return (
+    <div className="relative flex h-[100dvh] w-screen flex-col justify-between bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-slate-900 via-slate-950 to-black p-1.5 md:p-2 gap-1 md:gap-1.5 overflow-hidden">
+      {/* 移动端竖屏顶部：状态栏 + 全部其他玩家横向滑动条 */}
+      <div className="flex md:hidden flex-col gap-1 shrink-0">
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-900/80 backdrop-blur-md px-2.5 py-1 text-[11px]">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Sparkles className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+            <span className="font-bold text-slate-100 truncate">
+              {gameState.status === 'playing' && currentTurnPlayer
+                ? currentTurnPlayer.id === gameState.self.id
+                  ? '你的回合'
+                  : `等待 ${currentTurnPlayer.nickname}`
+                : '黑暗森林'}
+            </span>
+            <span className="text-slate-600">|</span>
+            <span className="text-slate-300 shrink-0">第{gameState.roundNumber}轮</span>
+            <span className="text-cyan-300 shrink-0">牌堆{gameState.deckCount}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowRules(true)}
+            className="flex shrink-0 items-center gap-1 rounded-lg border border-cyan-500/30 bg-cyan-950/50 px-2 py-0.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-900/60 cursor-pointer"
+          >
+            <BookOpen className="h-3 w-3" /> 规则
+          </button>
+        </div>
+
+        {surroundPlayers.length > 0 && (
+          <div className="flex items-stretch gap-1.5 overflow-x-auto pb-0.5">
+            {surroundPlayers.map(renderSeatCard)}
+          </div>
+        )}
+      </div>
+
+      {/* 桌面端顶部信息条 + 顶部环绕玩家 */}
+      <div className="hidden md:flex items-start justify-between gap-2 shrink-0 min-h-[42px]">
         {/* 左上角房间信息 + 规则按钮 */}
         <div className="flex items-center gap-2 rounded-xl border border-slate-800/80 bg-slate-900/80 backdrop-blur-md px-3 py-1.5 text-xs shrink-0">
           <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
@@ -181,44 +224,41 @@ export default function App() {
 
         {/* 顶部环绕玩家座位 */}
         <div className="flex flex-1 items-start justify-center gap-2 overflow-x-auto px-2">
-          {topPlayers.map((p) => (
-            <PlayerSeatCard
-              key={p.id}
-              player={p}
-              isCurrentTurn={gameState.currentPlayerId === p.id}
-              isHost={isHost}
-              onGmAdjustEnergy={(pid, delta) => emitAction('gm_adjust_energy', { playerId: pid, delta })}
-              onGmForceDraw={(pid) => emitAction('gm_force_draw', { playerId: pid, count: 1 })}
-              onGmForceDiscard={(pid) => emitAction('gm_force_discard', { playerId: pid })}
-              onGmToggleEliminate={(pid) => emitAction('gm_toggle_eliminate', { playerId: pid })}
-              onGmInspectHand={(pl) => setInspectPlayerId(pl.id)}
-              onInspectBuilding={(building, ownerName) => setInspectedBuilding({ building, ownerName })}
-            />
-          ))}
+          {topPlayers.map(renderSeatCard)}
         </div>
 
         {/* 占位避免被右上角聊天按钮遮挡 */}
         <div className="w-20 shrink-0" />
       </div>
 
-      {/* 中间主体区：左玩家 + 中央 SVG 星图 + 右玩家 */}
-      <div className="flex flex-1 min-h-0 items-stretch gap-2">
+      {/* 移动端竖屏中间区：上方星图 + 下方内嵌聊天日志 */}
+      <div className="flex md:hidden flex-1 min-h-0 flex-col gap-1.5">
+        <div className="flex-[1.1] min-h-[160px] w-full">
+          <StarMapSVG
+            gameState={gameState}
+            selfPlayer={selfPlayer}
+            showSecretStar={showSecretStar}
+            selectingTargetForCard={selectingTargetForCard}
+            onSelectStar={handleSelectStar}
+            onCancelTarget={() => setSelectingTargetForCard(null)}
+          />
+        </div>
+        <div className="flex-1 min-h-[115px] w-full">
+          <ChatDrawer
+            inline
+            messages={gameState.chatMessages || []}
+            isHost={isHost}
+            onSendMessage={(payload) => emitAction('chat_message', payload)}
+          />
+        </div>
+      </div>
+
+      {/* 桌面端中间主体区：左玩家 + 中央 SVG 星图 + 右玩家 */}
+      <div className="hidden md:flex flex-1 min-h-0 items-stretch gap-2">
         {/* 左侧玩家列 */}
         {leftPlayers.length > 0 && (
           <div className="flex flex-col justify-center gap-2 shrink-0 overflow-y-auto py-1">
-            {leftPlayers.map((p) => (
-              <PlayerSeatCard
-                key={p.id}
-                player={p}
-                isCurrentTurn={gameState.currentPlayerId === p.id}
-                isHost={isHost}
-                onGmAdjustEnergy={(pid, delta) => emitAction('gm_adjust_energy', { playerId: pid, delta })}
-                onGmForceDraw={(pid) => emitAction('gm_force_draw', { playerId: pid, count: 1 })}
-                onGmForceDiscard={(pid) => emitAction('gm_force_discard', { playerId: pid })}
-                onGmToggleEliminate={(pid) => emitAction('gm_toggle_eliminate', { playerId: pid })}
-                onGmInspectHand={(pl) => setInspectPlayerId(pl.id)}
-              />
-            ))}
+            {leftPlayers.map(renderSeatCard)}
           </div>
         )}
 
@@ -237,25 +277,13 @@ export default function App() {
         {/* 右侧玩家列 */}
         {rightPlayers.length > 0 && (
           <div className="flex flex-col justify-center gap-2 shrink-0 overflow-y-auto py-1">
-            {rightPlayers.map((p) => (
-              <PlayerSeatCard
-                key={p.id}
-                player={p}
-                isCurrentTurn={gameState.currentPlayerId === p.id}
-                isHost={isHost}
-                onGmAdjustEnergy={(pid, delta) => emitAction('gm_adjust_energy', { playerId: pid, delta })}
-                onGmForceDraw={(pid) => emitAction('gm_force_draw', { playerId: pid, count: 1 })}
-                onGmForceDiscard={(pid) => emitAction('gm_force_discard', { playerId: pid })}
-                onGmToggleEliminate={(pid) => emitAction('gm_toggle_eliminate', { playerId: pid })}
-                onGmInspectHand={(pl) => setInspectPlayerId(pl.id)}
-              />
-            ))}
+            {rightPlayers.map(renderSeatCard)}
           </div>
         )}
       </div>
 
       {/* 底部区域：按角色显示 */}
-      <div className="h-[106px] sm:h-[118px] shrink-0">
+      <div className="shrink-0 md:h-[118px]">
         {isPlayer && (
           <HandArea
             gameState={gameState}
@@ -304,12 +332,14 @@ export default function App() {
       {/* 系统公告弹幕层（不阻挡点击） */}
       <DanmakuLayer messages={gameState.chatMessages || []} />
 
-      {/* 悬浮公共聊天抽屉 */}
-      <ChatDrawer
-        messages={gameState.chatMessages || []}
-        isHost={isHost}
-        onSendMessage={(payload) => emitAction('chat_message', payload)}
-      />
+      {/* 桌面端悬浮公共聊天抽屉 */}
+      <div className="hidden md:block">
+        <ChatDrawer
+          messages={gameState.chatMessages || []}
+          isHost={isHost}
+          onSendMessage={(payload) => emitAction('chat_message', payload)}
+        />
+      </div>
 
       {/* Toast 提示 */}
       {toast && (

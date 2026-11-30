@@ -73,96 +73,100 @@ export default function HandArea({
   };
 
   return (
-    <div className="flex h-full w-full items-stretch gap-2 rounded-2xl border border-slate-800/80 bg-slate-900/85 backdrop-blur-md p-1.5">
-      {/* 左侧：自己名字、个人坐标、能量、建造牌 */}
-      <div className="flex w-40 sm:w-48 shrink-0 flex-col justify-between gap-1 border-r border-slate-800 pr-1.5">
-        {/* 自己的名字与改名 */}
-        <div className="flex items-center justify-between gap-1 min-h-[20px]">
-          {editingName ? (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!nameInput) return;
-                onRenameSelf(nameInput);
-                setEditingName(false);
-              }}
-              className="flex w-full items-center gap-1"
-            >
-              <input
-                type="text"
-                autoFocus
-                maxLength={16}
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value)}
-                className="flex-1 min-w-0 rounded border border-cyan-500 bg-slate-950 px-1.5 py-0.5 text-[11px] text-slate-100 focus:outline-none"
-              />
-              <button
-                type="submit"
-                className="rounded bg-cyan-600 px-1.5 py-0.5 text-[10px] font-bold text-white cursor-pointer"
-              >
-                存
-              </button>
-              <button
-                type="button"
-                onClick={() => setEditingName(false)}
-                className="rounded bg-slate-700 px-1 py-0.5 text-[10px] text-slate-200 cursor-pointer"
-              >
-                ×
-              </button>
-            </form>
-          ) : (
-            <>
-              <span className="truncate text-xs font-bold text-slate-100" title={selfPlayer.nickname}>
-                {selfPlayer.nickname}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setNameInput(selfPlayer.nickname);
-                  setEditingName(true);
+    <div className="flex flex-col md:flex-row h-full w-full items-stretch gap-1.5 md:gap-2 rounded-2xl border border-slate-800/80 bg-slate-900/85 backdrop-blur-md p-1.5">
+      {/* 左侧（移动端顶部）：自己名字、个人坐标、能量、建造牌 */}
+      <div className="flex w-full md:w-48 shrink-0 flex-col justify-between gap-1 border-b md:border-b-0 md:border-r border-slate-800 pb-1 md:pb-0 md:pr-1.5">
+        <div className="flex items-center justify-between gap-1.5 md:flex-col md:items-stretch md:gap-1">
+          {/* 自己的名字与改名 */}
+          <div className="flex items-center justify-between gap-1 min-h-[20px] min-w-0">
+            {editingName ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!nameInput) return;
+                  onRenameSelf(nameInput);
+                  setEditingName(false);
                 }}
-                className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-cyan-300 cursor-pointer"
-                title="修改自己的名字"
+                className="flex w-full items-center gap-1"
               >
-                <Pencil className="h-3 w-3" />
-              </button>
-            </>
-          )}
-        </div>
+                <input
+                  type="text"
+                  autoFocus
+                  maxLength={16}
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
+                  className="flex-1 min-w-0 rounded border border-cyan-500 bg-slate-950 px-1.5 py-0.5 text-[11px] text-slate-100 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="rounded bg-cyan-600 px-1.5 py-0.5 text-[10px] font-bold text-white cursor-pointer"
+                >
+                  存
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingName(false)}
+                  className="rounded bg-slate-700 px-1 py-0.5 text-[10px] text-slate-200 cursor-pointer"
+                >
+                  ×
+                </button>
+              </form>
+            ) : (
+              <>
+                <span className="truncate text-xs font-bold text-slate-100" title={selfPlayer.nickname}>
+                  {selfPlayer.nickname}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNameInput(selfPlayer.nickname);
+                    setEditingName(true);
+                  }}
+                  className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-cyan-300 cursor-pointer"
+                  title="修改自己的名字"
+                >
+                  <Pencil className="h-3 w-3" />
+                </button>
+              </>
+            )}
+          </div>
 
-        <div className="flex items-center justify-between gap-1">
-          <button
-            onClick={onToggleSecretStar}
-            className="flex items-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-950/50 px-2 py-1 text-xs font-bold text-cyan-200 hover:bg-cyan-900/50 cursor-pointer"
-            title="点击隐藏/显示秘密母星坐标"
-          >
-            {showSecretStar ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-            <span>
-              {showSecretStar
-                ? selfPlayer.starId
-                  ? `母星: ${selfPlayer.starId}号`
-                  : '待分配'
-                : '坐标已隐藏'}
+          <div className="flex items-center justify-between gap-1 shrink-0">
+            <button
+              onClick={onToggleSecretStar}
+              className="flex items-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-950/50 px-2 py-0.5 md:py-1 text-[11px] md:text-xs font-bold text-cyan-200 hover:bg-cyan-900/50 cursor-pointer"
+              title="点击隐藏/显示秘密母星坐标"
+            >
+              {showSecretStar ? <Eye className="h-3 w-3 md:h-3.5 md:w-3.5" /> : <EyeOff className="h-3 w-3 md:h-3.5 md:w-3.5" />}
+              <span>
+                {showSecretStar
+                  ? selfPlayer.starId
+                    ? `母星: ${selfPlayer.starId}号`
+                    : '待分配'
+                  : '坐标已隐藏'}
+              </span>
+            </button>
+
+            <span className="flex items-center gap-0.5 rounded-lg bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 md:py-1 text-[11px] md:text-xs font-bold text-amber-300">
+              <Zap className="h-3 w-3 md:h-3.5 md:w-3.5" /> {selfPlayer.energy}
             </span>
-          </button>
-
-          <span className="flex items-center gap-0.5 rounded-lg bg-amber-500/15 border border-amber-500/30 px-2 py-1 text-xs font-bold text-amber-300">
-            <Zap className="h-3.5 w-3.5" /> {selfPlayer.energy}
-          </span>
+          </div>
         </div>
 
         {/* 自己面前的建设牌（可拆除） */}
-        <div className="flex-1 overflow-y-auto">
-          <div className="text-[10px] text-slate-400 mb-0.5">面前建筑 ({selfPlayer.buildings.length})</div>
-          <div className="flex flex-wrap gap-1">
+        <div className="flex items-center gap-1.5 overflow-x-auto md:block md:flex-1 md:overflow-y-auto">
+          <div className="shrink-0 text-[10px] text-slate-400 md:mb-0.5">
+            已建({selfPlayer.buildings.length})
+          </div>
+          <div className="flex items-center md:flex-wrap gap-1">
             {selfPlayer.buildings.length === 0 && (
-              <span className="text-[10px] text-slate-600">暂无建筑</span>
+              <span className="text-[10px] text-slate-600 shrink-0">暂无建筑</span>
             )}
             {selfPlayer.buildings.map((b) => (
               <div
                 key={b.id}
                 onClick={() => onInspectBuilding && onInspectBuilding(b, selfPlayer.nickname)}
-                className="flex items-center gap-1 rounded bg-emerald-950/60 border border-emerald-500/30 px-1.5 py-0.5 text-[10px] text-emerald-200 hover:bg-emerald-900/70 cursor-pointer"
+                className="flex shrink-0 items-center gap-1 rounded bg-emerald-950/60 border border-emerald-500/30 px-1.5 py-0.5 text-[10px] text-emerald-200 hover:bg-emerald-900/70 cursor-pointer"
                 title="点击查看建筑详情"
               >
                 <span>{b.name}</span>
@@ -184,10 +188,10 @@ export default function HandArea({
         </div>
       </div>
 
-      {/* 右侧：操作栏 + 横向手牌区 */}
+      {/* 右侧（移动端下方）：操作栏 + 横向手牌区 */}
       <div className="flex flex-1 flex-col min-w-0">
-        {/* 操作栏 + 选中卡牌详情 */}
-        <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800/80">
+        {/* 桌面端操作栏 + 选中卡牌详情 */}
+        <div className="hidden md:flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800/80">
           <div className="flex items-center gap-1.5 min-w-0">
             {!selfPlayer.alive ? (
               <span className="rounded bg-rose-950/70 px-2 py-0.5 text-xs font-bold text-rose-400">
@@ -309,7 +313,7 @@ export default function HandArea({
                       setSelectedCardId((prev) => (prev === card.id ? null : card.id));
                     }
                   }}
-                  className={`relative flex h-[62px] sm:h-[70px] w-[92px] sm:w-[100px] shrink-0 flex-col justify-between rounded-xl border bg-gradient-to-b p-1.5 text-left transition-all cursor-pointer ${
+                  className={`relative flex h-[72px] md:h-[70px] w-[88px] md:w-[100px] shrink-0 flex-col justify-between rounded-xl border bg-gradient-to-b p-1.5 text-left transition-all cursor-pointer ${
                     style.bg
                   } ${style.border} ${
                     isSelected
@@ -346,6 +350,92 @@ export default function HandArea({
                 </button>
               );
             })
+          )}
+        </div>
+
+        {/* 移动端选中卡牌详情 + 底部三键操作栏 */}
+        <div className="flex md:hidden flex-col gap-1.5 pt-1 border-t border-slate-800/80">
+          {selectedCard && !swapMode && (
+            <div className="rounded-lg bg-slate-950/80 border border-slate-700/80 px-2 py-1 text-[11px] text-slate-300 leading-snug">
+              <span className="font-bold text-amber-300">{selectedCard.name}：</span>
+              {selectedCard.description}
+            </div>
+          )}
+
+          {!selfPlayer.alive ? (
+            <div className="rounded-xl bg-rose-950/60 border border-rose-500/30 py-1.5 text-center text-xs font-bold text-rose-400">
+              已淘汰（观战中）
+            </div>
+          ) : !isMyTurn ? (
+            <div className="rounded-xl bg-slate-950/60 border border-slate-800 py-1.5 text-center text-xs text-slate-400">
+              {gameState.status === 'waiting' ? '等待主持人开始游戏...' : '等待其他玩家行动...'}
+            </div>
+          ) : swapMode ? (
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                onClick={handleConfirmSwap}
+                disabled={swapIds.length === 0}
+                className="rounded-xl bg-cyan-600 py-2 text-xs font-bold text-white hover:bg-cyan-500 disabled:opacity-40 cursor-pointer"
+              >
+                确认换牌 ({swapIds.length}张)
+              </button>
+              <button
+                onClick={() => {
+                  setSwapMode(false);
+                  setSwapIds([]);
+                }}
+                className="rounded-xl bg-slate-700 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-600 cursor-pointer"
+              >
+                取消
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 gap-1.5">
+              <button
+                onClick={() => {
+                  if (!selectedCard) return;
+                  onPlayCard(selectedCard);
+                  setSelectedCardId(null);
+                }}
+                disabled={!canPlay || !selectedCard || selfPlayer.energy < selectedCard.cost}
+                className="flex items-center justify-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/90 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-35 disabled:bg-slate-800 disabled:text-slate-400 disabled:border-slate-700 cursor-pointer"
+              >
+                <Play className="h-3.5 w-3.5" />
+                {selectedCard ? `打出(${selectedCard.cost}⚡)` : '打出'}
+              </button>
+
+              {selectedCard ? (
+                <button
+                  onClick={() => {
+                    onDiscardCard(selectedCard.id);
+                    setSelectedCardId(null);
+                  }}
+                  disabled={!canPlay || remainingDiscards <= 0}
+                  className="flex items-center justify-center gap-1 rounded-xl border border-rose-500/40 bg-slate-800 py-2 text-xs font-semibold text-rose-300 hover:bg-slate-700 disabled:opacity-35 cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> 弃牌({remainingDiscards})
+                </button>
+              ) : (
+                <button
+                  onClick={() => {
+                    setSwapMode(true);
+                    setSwapIds([]);
+                    setSelectedCardId(null);
+                  }}
+                  disabled={!canSwap || remainingDiscards <= 0}
+                  className="flex items-center justify-center gap-1 rounded-xl border border-cyan-500/40 bg-slate-800 py-2 text-xs font-semibold text-cyan-300 hover:bg-slate-700 disabled:opacity-35 cursor-pointer"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" /> 换牌({remainingDiscards})
+                </button>
+              )}
+
+              <button
+                onClick={onEndTurn}
+                className="flex items-center justify-center gap-1 rounded-xl bg-emerald-600 py-2 text-xs font-bold text-white hover:bg-emerald-500 cursor-pointer"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" /> 结束回合
+              </button>
+            </div>
           )}
         </div>
       </div>

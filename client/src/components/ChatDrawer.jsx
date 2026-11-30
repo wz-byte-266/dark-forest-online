@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MessageSquare, Send, ChevronRight, Smile, GripHorizontal, Megaphone } from 'lucide-react';
 import { EMOJIS } from '../data/emojis';
 
-export default function ChatDrawer({ messages, isHost, onSendMessage }) {
+export default function ChatDrawer({ messages, isHost, onSendMessage, inline = false }) {
   const [open, setOpen] = useState(true);
   const [text, setText] = useState('');
   const [asDanmaku, setAsDanmaku] = useState(false);
@@ -86,7 +86,7 @@ export default function ChatDrawer({ messages, isHost, onSendMessage }) {
     ? EMOJIS.filter((e) => e.name.toLowerCase().includes(emojiSearch.trim().toLowerCase()))
     : EMOJIS;
 
-  if (!open) {
+  if (!inline && !open) {
     return (
       <button
         onClick={() => setOpen(true)}
@@ -105,43 +105,59 @@ export default function ChatDrawer({ messages, isHost, onSendMessage }) {
 
   return (
     <div
-      style={{
-        left: `${box.x}px`,
-        top: `${box.y}px`,
-        width: `${box.w}px`,
-        height: `${box.h}px`,
-      }}
-      className="fixed z-30 flex flex-col rounded-2xl border border-slate-700/80 bg-slate-950/90 backdrop-blur-md shadow-2xl"
+      style={
+        inline
+          ? undefined
+          : {
+              left: `${box.x}px`,
+              top: `${box.y}px`,
+              width: `${box.w}px`,
+              height: `${box.h}px`,
+            }
+      }
+      className={
+        inline
+          ? 'relative flex h-full w-full flex-col rounded-xl border border-cyan-500/30 bg-slate-950/85 backdrop-blur-md shadow-lg overflow-hidden'
+          : 'fixed z-30 flex flex-col rounded-2xl border border-slate-700/80 bg-slate-950/90 backdrop-blur-md shadow-2xl'
+      }
     >
-      {/* 可拖动标题栏 */}
+      {/* 标题栏（悬浮模式可拖动，内嵌模式固定） */}
       <div
-        onPointerDown={(e) => {
-          actionRef.current = {
-            type: 'drag',
-            startX: e.clientX,
-            startY: e.clientY,
-            orig: { ...box },
-          };
-        }}
-        className="flex items-center justify-between border-b border-slate-800 px-3 py-2 cursor-move touch-none select-none"
+        onPointerDown={
+          inline
+            ? undefined
+            : (e) => {
+                actionRef.current = {
+                  type: 'drag',
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  orig: { ...box },
+                };
+              }
+        }
+        className={`flex items-center justify-between border-b border-slate-800 ${
+          inline ? 'px-2.5 py-1.5 bg-slate-900/70' : 'px-3 py-2 cursor-move touch-none select-none'
+        }`}
       >
         <div className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-slate-200">
-          <GripHorizontal className="h-4 w-4 text-slate-400" />
-          <MessageSquare className="h-4 w-4 text-cyan-400" />
-          <span>公共频道 & 战报</span>
+          {!inline && <GripHorizontal className="h-4 w-4 text-slate-400" />}
+          <MessageSquare className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-cyan-400" />
+          <span>{inline ? '游戏日志 & 频道' : '公共频道 & 战报'}</span>
         </div>
-        <button
-          type="button"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={() => setOpen(false)}
-          className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200 cursor-pointer"
-          title="收起聊天"
-        >
-          <ChevronRight className="h-4 w-4" />
-        </button>
+        {!inline && (
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => setOpen(false)}
+            className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200 cursor-pointer"
+            title="收起聊天"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-2.5 space-y-2 text-xs">
+      <div className={`flex-1 overflow-y-auto ${inline ? 'p-2 space-y-1.5' : 'p-2.5 space-y-2'} text-xs`}>
         {messages.map((m) => {
           if (m.type === 'alert') {
             return (
@@ -267,37 +283,41 @@ export default function ChatDrawer({ messages, isHost, onSendMessage }) {
         </button>
       </form>
 
-      {/* 左下角与右下角缩放手柄 */}
-      <div
-        onPointerDown={(e) => {
-          e.stopPropagation();
-          actionRef.current = {
-            type: 'resize-bl',
-            startX: e.clientX,
-            startY: e.clientY,
-            orig: { ...box },
-          };
-        }}
-        title="拖拽缩放"
-        className="absolute bottom-0 left-0 h-4 w-4 cursor-nesw-resize touch-none flex items-end justify-start p-0.5"
-      >
-        <span className="h-2 w-2 border-b-2 border-l-2 border-slate-500/80 rounded-bl-sm" />
-      </div>
-      <div
-        onPointerDown={(e) => {
-          e.stopPropagation();
-          actionRef.current = {
-            type: 'resize-br',
-            startX: e.clientX,
-            startY: e.clientY,
-            orig: { ...box },
-          };
-        }}
-        title="拖拽缩放"
-        className="absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize touch-none flex items-end justify-end p-0.5"
-      >
-        <span className="h-2 w-2 border-b-2 border-r-2 border-slate-500/80 rounded-br-sm" />
-      </div>
+      {/* 左下角与右下角缩放手柄（仅悬浮模式） */}
+      {!inline && (
+        <>
+          <div
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              actionRef.current = {
+                type: 'resize-bl',
+                startX: e.clientX,
+                startY: e.clientY,
+                orig: { ...box },
+              };
+            }}
+            title="拖拽缩放"
+            className="absolute bottom-0 left-0 h-4 w-4 cursor-nesw-resize touch-none flex items-end justify-start p-0.5"
+          >
+            <span className="h-2 w-2 border-b-2 border-l-2 border-slate-500/80 rounded-bl-sm" />
+          </div>
+          <div
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              actionRef.current = {
+                type: 'resize-br',
+                startX: e.clientX,
+                startY: e.clientY,
+                orig: { ...box },
+              };
+            }}
+            title="拖拽缩放"
+            className="absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize touch-none flex items-end justify-end p-0.5"
+          >
+            <span className="h-2 w-2 border-b-2 border-r-2 border-slate-500/80 rounded-br-sm" />
+          </div>
+        </>
+      )}
     </div>
   );
 }

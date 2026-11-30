@@ -13,18 +13,18 @@ export default function HostControlBar({
   const pendingCount = (gameState.pendingRequests || []).length;
 
   return (
-    <div className="flex h-full w-full items-center justify-between gap-3 rounded-2xl border border-indigo-500/40 bg-slate-900/90 backdrop-blur-md px-4 py-2">
+    <div className="flex flex-col md:flex-row h-full w-full items-stretch md:items-center justify-between gap-2 md:gap-3 rounded-2xl border border-indigo-500/40 bg-slate-900/90 backdrop-blur-md px-3 md:px-4 py-2">
       {/* 左侧状态 */}
-      <div className="flex items-center gap-3">
-        <div className="rounded-xl bg-indigo-500/20 border border-indigo-400/30 px-3 py-1.5">
+      <div className="flex flex-wrap items-center gap-2 md:gap-3">
+        <div className="rounded-xl bg-indigo-500/20 border border-indigo-400/30 px-2.5 md:px-3 py-1 md:py-1.5">
           <div className="text-xs font-bold text-indigo-300">主持人上帝视角</div>
-          <div className="text-[11px] text-slate-400">
+          <div className="text-[10px] md:text-[11px] text-slate-400">
             第 {gameState.roundNumber} 轮 · 牌堆 {gameState.deckCount} · 弃牌 {gameState.discardCount} · 观众 {gameState.spectatorCount}
           </div>
         </div>
 
         {/* 主流程按钮 */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 md:gap-2">
           {gameState.status === 'waiting' && (
             <button
               onClick={onStartGame}
@@ -74,7 +74,7 @@ export default function HostControlBar({
       </div>
 
       {/* 右侧：在途打击监控与手动结算 */}
-      <div className="flex items-center gap-2 overflow-x-auto max-w-[45%]">
+      <div className="flex items-center gap-2 overflow-x-auto max-w-full md:max-w-[45%]">
         {strikes.length === 0 ? (
           <span className="text-xs text-slate-500">当前无在途打击</span>
         ) : (
