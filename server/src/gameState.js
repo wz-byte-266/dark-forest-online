@@ -968,14 +968,14 @@ export function respondBroadcast(room, playerId, { decline, cardId, isEmptyRespo
   if (!player) return { error: '玩家不存在' };
 
   const mustRespond = pb.mustRespondPlayerIds.includes(playerId);
+  const hasBroadcastCard = player.hand.some((c) => c.category === 'broadcast');
   if (decline) {
-    if (mustRespond) {
-      return { error: '你的母星正是目标星系且无监听基地，必须强制回应！' };
+    if (mustRespond && hasBroadcastCard) {
+      return { error: '你的母星正是目标星系且无监听基地，且手中有广播牌，必须强制回应！' };
     }
     pb.responses[playerId] = { declined: true, card: null, isEmptyResponse: false };
     // 保持无线电静默：不在公屏播报“某玩家不回应”，防止暴露其处于广播范围内！
   } else if (isEmptyResponse) {
-    const hasBroadcastCard = player.hand.some((c) => c.category === 'broadcast');
     if (hasBroadcastCard) {
       return { error: '你手中有广播牌，请使用广播牌回应' };
     }

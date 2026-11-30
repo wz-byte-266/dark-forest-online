@@ -21,9 +21,9 @@ export function BroadcastResponseModal({ gameState, selfPlayer, onRespond }) {
           <strong>{pb.broadcasterName}</strong> 向 <strong>{pb.targetStar} 号星系</strong> 发起了广播，你的母星处于接收范围内。
         </p>
 
-        {mustRespond && (
+        {mustRespond && broadcastCards.length > 0 && (
           <div className="mb-3 rounded-lg border border-amber-500/40 bg-amber-950/40 px-3 py-2 text-xs text-amber-300">
-            ⚠️ 你的母星正是 {pb.targetStar} 号星系且无监听基地，必须强制回应！
+            ⚠️ 你的母星正是 {pb.targetStar} 号星系且无监听基地，且手中有广播牌，必须强制回应！
           </div>
         )}
 
@@ -60,7 +60,7 @@ export function BroadcastResponseModal({ gameState, selfPlayer, onRespond }) {
               空牌回应
             </button>
           )}
-          {!mustRespond && (
+          {(!mustRespond || broadcastCards.length === 0) && (
             <button
               onClick={() => onRespond({ decline: true })}
               className="rounded-xl bg-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-600 cursor-pointer"
@@ -666,7 +666,7 @@ export function RulesModal({ open, onClose }) {
             <h4 className="font-bold text-sky-300 mb-1">二、广播牌（无线电静默）</h4>
             <ul className="list-disc pl-4 space-y-1">
               <li>只能指定距离自己母星范围（1 / 2 / ∞）内的未清除星系。</li>
-              <li>母星正好为目标星系且无【监听基地】的玩家<strong>必须强制回应</strong>（无广播牌可【空牌回应】）；其余范围内玩家可自由【不回应】（不公屏播报）。</li>
+              <li>母星正好为目标星系且无【监听基地】的玩家，若<strong>手中有广播牌则必须强制回应</strong>（无广播牌时可自由选择【空牌回应】或【不回应】）；其余范围内玩家可自由【不回应】（不公屏播报）。</li>
               <li>无人回应：广播牌暗置进废牌区，发布者 <strong>+1 能量</strong>。</li>
               <li>有人回应（多人则发布者选 1 人）同时亮牌：双合作各 +3；一合作一伪装，伪装 +5 / 合作 0；双伪装各 0；回应者额外摸 1 张牌。</li>
             </ul>
