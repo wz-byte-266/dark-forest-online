@@ -49,9 +49,10 @@ export default function HandArea({
     gameState.phase === 'action' &&
     selfPlayer.alive;
 
+  const isFirstRound = gameState.roundNumber === 1;
   const canSwap = isMyTurn;
-  const canPlay = isMyTurn;
-  const maxDiscards = gameState.maxDiscardsPerTurn ?? 2;
+  const canPlay = isMyTurn && !isFirstRound;
+  const maxDiscards = gameState.maxDiscardsPerTurn ?? (isFirstRound ? 1 : 2);
   const remainingDiscards = Math.max(0, maxDiscards - (gameState.discardsThisTurn || 0));
 
   const selectedCard = (selfPlayer.hand || []).find((c) => c.id === selectedCardId) || null;
@@ -200,7 +201,7 @@ export default function HandArea({
             ) : isMyTurn ? (
               <>
                 <span className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2 py-0.5 text-[11px] font-bold text-amber-300 animate-pulse">
-                  你的回合
+                  你的回合{isFirstRound ? '（第1轮仅弃/换1张或结束）' : ''}
                 </span>
                 {!swapMode ? (
                   <>
@@ -259,17 +260,18 @@ export default function HandArea({
               <span className="truncate text-[11px] text-slate-300" title={selectedCard.description}>
                 {selectedCard.description}
               </span>
-              {canPlay && (
+              {isMyTurn && (
                 <>
                   <button
                     onClick={() => {
                       onPlayCard(selectedCard);
                       setSelectedCardId(null);
                     }}
-                    disabled={selfPlayer.energy < selectedCard.cost}
+                    disabled={!canPlay || selfPlayer.energy < selectedCard.cost}
+                    title={isFirstRound ? '第一回合不能出牌' : undefined}
                     className="flex shrink-0 items-center gap-1 rounded bg-amber-500 px-2 py-0.5 text-[11px] font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-40 cursor-pointer"
                   >
-                    <Play className="h-3 w-3" /> 打出 ({selectedCard.cost}⚡)
+                    <Play className="h-3 w-3" /> {isFirstRound ? '首轮禁出' : `打出 (${selectedCard.cost}⚡)`}
                   </button>
                   <button
                     onClick={() => {
@@ -401,7 +403,7 @@ export default function HandArea({
                 className="flex items-center justify-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/90 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-35 disabled:bg-slate-800 disabled:text-slate-400 disabled:border-slate-700 cursor-pointer"
               >
                 <Play className="h-3.5 w-3.5" />
-                {selectedCard ? `打出(${selectedCard.cost}⚡)` : '打出'}
+                {isFirstRound ? '首轮禁出' : selectedCard ? `打出(${selectedCard.cost}⚡)` : '打出'}
               </button>
 
               {selectedCard ? (
@@ -410,7 +412,7 @@ export default function HandArea({
                     onDiscardCard(selectedCard.id);
                     setSelectedCardId(null);
                   }}
-                  disabled={!canPlay || remainingDiscards <= 0}
+                  disabled={!isMyTurn || remainingDiscards <= 0}
                   className="flex items-center justify-center gap-1 rounded-xl border border-rose-500/40 bg-slate-800 py-2 text-xs font-semibold text-rose-300 hover:bg-slate-700 disabled:opacity-35 cursor-pointer"
                 >
                   <Trash2 className="h-3.5 w-3.5" /> 弃牌({remainingDiscards})

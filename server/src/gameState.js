@@ -741,10 +741,14 @@ export function swapCards(room, playerId, cardIds) {
   }
 
   const idSet = new Set(cardIds);
-  const remainingQuota = MAX_DISCARD_PER_TURN - (room.discardsThisTurn || 0);
+  const maxAllowed = room.roundNumber === 1 ? 1 : MAX_DISCARD_PER_TURN;
+  const remainingQuota = maxAllowed - (room.discardsThisTurn || 0);
   if (idSet.size > remainingQuota) {
     return {
-      error: `每回合最多遗弃 ${MAX_DISCARD_PER_TURN} 张手牌（本回合剩余 ${Math.max(0, remainingQuota)} 张额度）`,
+      error:
+        room.roundNumber === 1
+          ? `第 1 轮最多只能弃/换 1 张手牌（本回合剩余 ${Math.max(0, remainingQuota)} 张额度）`
+          : `每回合最多遗弃 ${MAX_DISCARD_PER_TURN} 张手牌（本回合剩余 ${Math.max(0, remainingQuota)} 张额度）`,
     };
   }
 
@@ -777,6 +781,9 @@ export function playCard(room, playerId, cardId, targetStar = null) {
   const current = getCurrentPlayer(room);
   if (!current || current.id !== playerId) {
     return { error: '不是你的回合' };
+  }
+  if (room.roundNumber === 1) {
+    return { error: '第 1 轮（第一回合）不能出牌，只能弃/换 1 张牌或直接结束回合' };
   }
 
   const cardIdx = current.hand.findIndex((c) => c.id === cardId);
@@ -1607,7 +1614,7 @@ export function getClientView(room, client) {
     turnActionMode: room.turnActionMode,
     cardsPlayedThisTurn: room.cardsPlayedThisTurn,
     discardsThisTurn: room.discardsThisTurn || 0,
-    maxDiscardsPerTurn: MAX_DISCARD_PER_TURN,
+    maxDiscardsPerTurn: room.roundNumber === 1 ? 1 : MAX_DISCARD_PER_TURN,
     deckCount: room.deck.length,
     discardCount: room.discardPile.length,
     destroyedStars: room.destroyedStars,
