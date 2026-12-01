@@ -84,8 +84,8 @@ const io = new Server(server, {
     origin: '*',
     methods: ['GET', 'POST'],
   },
-  pingInterval: 15000,
-  pingTimeout: 20000,
+  pingInterval: 25000,
+  pingTimeout: 60000,
   perMessageDeflate: {
     threshold: 1024,
   },
@@ -123,7 +123,8 @@ function broadcastRoomState(room) {
 }
 
 io.on('connection', (socket) => {
-  socket.on('join_room', ({ roomId = 'default', sessionId, nickname, role, password }, cb) => {
+  socket.on('join_room', (payload = {}, cb) => {
+    const { roomId = 'default', sessionId, nickname, role, password } = payload || {};
     const cleanRoomId = (roomId || 'default').trim() || 'default';
     const room = getOrCreateRoom(cleanRoomId);
     const res = joinRoom(room, {
@@ -203,7 +204,8 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('chat_message', ({ text, imageUrl, asDanmaku }, cb) => {
+  socket.on('chat_message', (payload = {}, cb) => {
+    const { text, imageUrl, asDanmaku } = payload || {};
     const roomId = socketToRoom.get(socket.id);
     if (!roomId) return;
     const room = getOrCreateRoom(roomId);
@@ -230,7 +232,7 @@ io.on('connection', (socket) => {
       type: isHostDanmaku ? 'alert' : 'chat',
     });
     flushUnsentChats(room);
-    io.to(cleanRoomId).emit('chat_append', [msg]);
+    io.to(roomId).emit('chat_append', [msg]);
     if (cb) cb({ ok: true });
   });
 

@@ -167,25 +167,29 @@ export function joinRoom(room, { socketId, sessionId, nickname, role, password }
   }
   const cleanName = validation.id;
 
-  // 1. 检查断线重连（同 sessionId，且必须身份与昵称匹配，防止同浏览器测试串号）
+  // 1. 检查断线重连（同 sessionId）
   const existing = findClientBySession(room, sessionId);
-  if (
-    existing &&
-    existing.role === role &&
-    existing.entity.nickname.toLowerCase() === cleanName.toLowerCase()
-  ) {
-    if (role === 'host' && password !== room.gmPassword) {
-      return { error: '主持人密码错误' };
+  if (existing) {
+    // 非主持人允许跨 player/spectator 恢复真实角色（如开局后自动转观众或主持人切换身份）
+    const isSameOrNonHostRole =
+      existing.role === role || (existing.role !== 'host' && role !== 'host');
+    if (
+      isSameOrNonHostRole &&
+      (existing.entity.nickname.toLowerCase() === cleanName.toLowerCase() || !existing.entity.connected)
+    ) {
+      if (existing.role === 'host' && password !== room.gmPassword) {
+        return { error: '主持人密码错误' };
+      }
+      existing.entity.socketId = socketId;
+      existing.entity.connected = true;
+      addChatMessage(room, {
+        senderName: '系统',
+        senderRole: 'system',
+        text: `${existing.entity.nickname} 重新连接了房间`,
+        type: 'system',
+      });
+      return { role: existing.role, entity: existing.entity, reconnected: true };
     }
-    existing.entity.socketId = socketId;
-    existing.entity.connected = true;
-    addChatMessage(room, {
-      senderName: '系统',
-      senderRole: 'system',
-      text: `${existing.entity.nickname} 重新连接了房间`,
-      type: 'system',
-    });
-    return { role: existing.role, entity: existing.entity, reconnected: true };
   }
 
   // 检查是否与在线用户或待审批用户重名（允许接管已掉线的同名账号）
@@ -216,6 +220,23 @@ export function joinRoom(room, { socketId, sessionId, nickname, role, password }
       type: 'system',
     });
     return { role: 'host', entity: hostEntity };
+  }
+
+  // 2.5 若存在同名且当前已掉线的玩家/观众，直接免审批接管原席位
+  const offlineSameName = findOfflineUserByNickname(room, cleanName);
+  if (offlineSameName) {
+    offlineSameName.entity.socketId = socketId;
+    if (sessionId) {
+      offlineSameName.entity.sessionId = sessionId;
+    }
+    offlineSameName.entity.connected = true;
+    addChatMessage(room, {
+      senderName: '系统',
+      senderRole: 'system',
+      text: `${offlineSameName.entity.nickname} 断线重连（已接管原席位）`,
+      type: 'system',
+    });
+    return { role: offlineSameName.role, entity: offlineSameName.entity, reconnected: true };
   }
 
   // 3. 若开启了入房审批制，非主持人需先提交申请由主持人同意

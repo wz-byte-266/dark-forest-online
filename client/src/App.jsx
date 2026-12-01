@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Eye, Sparkles, BookOpen, WifiOff } from 'lucide-react';
-import { socket, getSessionId, migrateSessionId } from './socket';
+import {
+  socket,
+  getSessionId,
+  migrateSessionId,
+  saveJoinedCreds,
+  loadJoinedCreds,
+  clearJoinedCreds,
+} from './socket';
 import JoinScreen from './components/JoinScreen';
 import StarMapSVG from './components/StarMapSVG';
 import PlayerSeatCard from './components/PlayerSeatCard';
@@ -33,8 +40,9 @@ export default function App() {
   const [showHostConsole, setShowHostConsole] = useState(false);
   const [showRules, setShowRules] = useState(false);
   const [inspectedBuilding, setInspectedBuilding] = useState(null);
-  const joinedCredsRef = useRef(null);
+  const joinedCredsRef = useRef(loadJoinedCreds());
   const wasDisconnectedRef = useRef(false);
+  const hasGameStateRef = useRef(false);
 
   const showToast = (msg) => {
     setToast(msg);
@@ -42,9 +50,61 @@ export default function App() {
   };
 
   useEffect(() => {
+    const attemptRejoin = (creds, isRefreshRestore = false) => {
+      if (!creds) return;
+      const sessionId =
+        creds.sessionId || getSessionId(creds.roomId, creds.nickname, creds.role);
+      socket.emit(
+        'join_room',
+        {
+          ...creds,
+          sessionId,
+        },
+        (res) => {
+          if (res?.error) {
+            if (isRefreshRestore) {
+              joinedCredsRef.current = null;
+              clearJoinedCreds();
+              setJoinError(res.error);
+            } else {
+              showToast(`重连同步失败: ${res.error}`);
+            }
+          } else if (res?.pendingApproval) {
+            setGameState(null);
+            hasGameStateRef.current = false;
+            setPendingApproval(true);
+          } else if (res?.ok) {
+            const nextCreds = {
+              ...creds,
+              role: res.role || creds.role,
+              sessionId,
+            };
+            joinedCredsRef.current = nextCreds;
+            saveJoinedCreds(nextCreds);
+            if (!isRefreshRestore) {
+              showToast('已恢复连接并同步最新战局');
+            }
+          }
+        }
+      );
+    };
+
     const onState = (state) => {
       setPendingApproval(false);
+      hasGameStateRef.current = Boolean(state);
       setGameState(state);
+      if (state?.self && joinedCredsRef.current) {
+        const cur = joinedCredsRef.current;
+        if (cur.role !== state.self.role || cur.nickname !== state.self.nickname) {
+          const updated = {
+            ...cur,
+            role: state.self.role,
+            nickname: state.self.nickname,
+          };
+          joinedCredsRef.current = updated;
+          saveJoinedCreds(updated);
+        }
+      }
       if (Array.isArray(state?.chatMessages)) {
         setChatMessages(state.chatMessages);
       }
@@ -73,6 +133,7 @@ export default function App() {
       setPendingApproval(false);
       if (!res?.approved) {
         joinedCredsRef.current = null;
+        clearJoinedCreds();
         setJoinError(res?.reason || '入房申请被拒绝');
       } else if (res?.forcedSpectator) {
         showToast('对局已开始或已满员，已自动以观众身份进入');
@@ -81,22 +142,10 @@ export default function App() {
     const onConnect = () => {
       setIsConnected(true);
       const creds = joinedCredsRef.current;
-      if (wasDisconnectedRef.current && creds) {
+      if (creds && (wasDisconnectedRef.current || !hasGameStateRef.current)) {
+        const isRefreshRestore = !hasGameStateRef.current;
         wasDisconnectedRef.current = false;
-        socket.emit(
-          'join_room',
-          {
-            ...creds,
-            sessionId: getSessionId(creds.roomId, creds.nickname, creds.role),
-          },
-          (res) => {
-            if (res?.error) {
-              showToast(`重连同步失败: ${res.error}`);
-            } else if (res?.ok && !res?.pendingApproval) {
-              showToast('已恢复连接并同步最新战局');
-            }
-          }
-        );
+        attemptRejoin(creds, isRefreshRestore);
       }
     };
     const onDisconnect = () => {
@@ -111,12 +160,7 @@ export default function App() {
       } else {
         socket.emit('sync_state', (res) => {
           if (res?.error) {
-            const creds = joinedCredsRef.current;
-            if (!creds) return;
-            socket.emit('join_room', {
-              ...creds,
-              sessionId: getSessionId(creds.roomId, creds.nickname, creds.role),
-            });
+            attemptRejoin(joinedCredsRef.current, !hasGameStateRef.current);
           }
         });
       }
@@ -129,6 +173,12 @@ export default function App() {
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
     document.addEventListener('visibilitychange', onVisibilityChange);
+
+    // 页面刷新或移动端重载后，若 socket 已连上且存在上次凭据，自动尝试恢复席位
+    if (socket.connected && joinedCredsRef.current && !hasGameStateRef.current) {
+      attemptRejoin(joinedCredsRef.current, true);
+    }
+
     return () => {
       socket.off('state_update', onState);
       socket.off('chat_history', onChatHistory);
@@ -143,11 +193,12 @@ export default function App() {
   const handleJoin = ({ roomId, nickname, role, password }) => {
     return new Promise((resolve) => {
       setJoinError('');
+      const sessionId = getSessionId(roomId, nickname, role);
       socket.emit(
         'join_room',
         {
           roomId,
-          sessionId: getSessionId(roomId, nickname, role),
+          sessionId,
           nickname,
           role,
           password,
@@ -156,7 +207,10 @@ export default function App() {
           if (res?.error) {
             setJoinError(res.error);
           } else {
-            joinedCredsRef.current = { roomId, nickname, role, password };
+            const actualRole = res?.role || role;
+            const creds = { roomId, nickname, role: actualRole, password, sessionId };
+            joinedCredsRef.current = creds;
+            saveJoinedCreds(creds);
             if (res?.pendingApproval) {
               setPendingApproval(true);
             } else if (res?.forcedSpectator) {
@@ -185,6 +239,7 @@ export default function App() {
         pendingApproval={pendingApproval}
         onCancelApproval={() => {
           joinedCredsRef.current = null;
+          clearJoinedCreds();
           socket.emit('cancel_join_request');
           setPendingApproval(false);
         }}
