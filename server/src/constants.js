@@ -48,7 +48,7 @@ export const CARD_TEMPLATES = [
     range: 1,
     intent: 'disguise',
     count: 5,
-    description: '背面打出并指定距离1以内1个星系。背刺合作方独得+5能量；双伪装各0能量；无人回应+1能量。',
+    description: '背面打出并指定距离1以内1个星系。背刺合作方独得+6能量；双伪装各0能量；无人回应+1能量；面前伪装达3张公布模糊坐标。',
   },
   {
     templateId: 'bc_cosmic_coop',
@@ -89,6 +89,16 @@ export const CARD_TEMPLATES = [
     intent: 'disguise',
     count: 2,
     description: '背面打出并指定全图任意1个星系（伪装）。',
+  },
+  {
+    templateId: 'bc_no_answer',
+    name: '不要回答！',
+    category: 'broadcast',
+    cost: 3,
+    range: Infinity,
+    intent: 'no_answer',
+    count: 2,
+    description: '背面打出并指定全图任意1个星系。若无人回应：其他所有玩家+1能量，自己-1能量（无能量则随机弃1张手牌，打出后0能量0手牌时不可打出）；若有人回应：结算时公布该回应者的模糊坐标（中央/外环/边缘）。',
   },
 
   // 2. 打击牌（17张）
@@ -136,11 +146,22 @@ export const CARD_TEMPLATES = [
     templateId: 'stk_tech_lock',
     name: '科技锁死',
     category: 'strike',
-    cost: 4,
+    cost: 6,
     level: Infinity,
     strikeType: 'tech_lock',
     count: 3,
-    description: '∞级打击：立即生效，目标星系玩家弃掉手中与面前所有建造牌，不影响生存。',
+    description: '∞级打击：立即生效，目标星系玩家接下来2个回合已打出的所有建设造物失效（含产能与防御牌，面壁者计划除外），且无法打出手中建设牌。',
+  },
+  {
+    templateId: 'stk_droplet',
+    name: '水滴突袭',
+    category: 'strike',
+    cost: 2,
+    level: 2,
+    speed: 2,
+    strikeType: 'droplet',
+    count: 3,
+    description: '2级打击（速度2）：按优先级摧毁目标星系1张已打出的建设牌（防御类优先）；若无已打出建设，则随机摧毁手中1张建造牌；均无则失效，不能直接淘汰玩家。',
   },
 
   // 3. 建设牌（27张）
@@ -220,6 +241,80 @@ export const CARD_TEMPLATES = [
     noMandatoryBroadcast: true,
     count: 2,
     description: '所在星系被广播直接指定时，可免除强制回应，自由选择不回应（保持静默）。',
+  },
+  {
+    templateId: 'bld_swordholder',
+    name: '执剑人',
+    category: 'building',
+    cost: 5,
+    dependsOnStar: false,
+    swordholder: true,
+    count: 2,
+    description: '受到非降维打击结算时触发（仅1次，触发后自动废弃，即使被淘汰也生效）：向全宇宙公开攻击者的真实星系坐标；若同时被多名玩家攻击，选择其中一位公布。',
+  },
+  {
+    templateId: 'bld_wallfacer',
+    name: '面壁者计划',
+    category: 'building',
+    cost: 4,
+    dependsOnStar: false,
+    wallfacer: true,
+    count: 2,
+    description: '永久使自己受到的科技锁死回合数-1（可叠加）；此外，可将自己打出的下1张建设牌背面朝上（暗置），直到该建设造物被毁灭。',
+  },
+  {
+    templateId: 'bld_black_domain',
+    name: '低光速黑洞',
+    category: 'building',
+    cost: 7,
+    dependsOnStar: false,
+    blackDomain: true,
+    count: 2,
+    description: '免疫所有打击牌。从使用后的下一回合开始，无法打打击/广播牌、无法回应广播、无法获得任何能量，且每回合初需额外支付1能量维持（耗尽则死亡）。可主动拆除（当回合不可其他行动，下回合初解除）。',
+  },
+
+  // 4. 策略牌（2张）
+  {
+    templateId: 'str_civilization_years',
+    name: '给岁月以文明',
+    category: 'strategy',
+    cost: 1,
+    count: 2,
+    description: '指定任意1个恒星已毁灭（未被降维清除）的星系使其恒星复苏；但复苏后的星系内每位玩家最多只能拥有2个造物（已有≥2个时保留现状但无法新建）。',
+  },
+];
+
+// 突发事件列表（第 3 轮起每 2 轮触发一次，持续 1 整轮）
+export const COSMIC_EVENTS = [
+  {
+    id: 'double_production',
+    name: '恒星耀斑',
+    description: '本轮所有有效产能建筑的能量产出翻倍（低光速黑洞中无法获取能量）。',
+  },
+  {
+    id: 'cost_plus_one',
+    name: '真空涨落',
+    description: '本轮所有手牌的打出消耗 +1 能量。',
+  },
+  {
+    id: 'energy_gift',
+    name: '宇宙射线馈赠',
+    description: '所有存活玩家（非黑洞状态）立即额外获得 +1 能量。',
+  },
+  {
+    id: 'extra_draw',
+    name: '奇点灵感',
+    description: '所有存活玩家立即额外抽取 1 张手牌。',
+  },
+  {
+    id: 'strike_delay',
+    name: '超空间乱流',
+    description: '所有当前在途打击的剩余飞行轮次 +1。',
+  },
+  {
+    id: 'building_discount',
+    name: '技术奇点',
+    description: '本轮所有建设牌的打出消耗 -1 能量（最低为 0）。',
   },
 ];
 

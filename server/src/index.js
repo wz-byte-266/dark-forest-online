@@ -25,6 +25,7 @@ import {
   respondBroadcast,
   selectBroadcastResponder,
   respondDeterrence,
+  selectSwordholderTarget,
   gmAdjustEnergy,
   gmForceDraw,
   gmForceDiscard,
@@ -34,6 +35,7 @@ import {
   gmHandleApproval,
   gmToggleApproval,
   gmChangePassword,
+  gmScheduleEvent,
   gmEndGame,
   getClientView,
 } from './gameState.js';
@@ -224,6 +226,7 @@ io.on('connection', (socket) => {
   socket.on('gm_rename_user', withHost((room, { targetId, newNickname }) => gmRenameUser(room, targetId, newNickname)));
   socket.on('gm_toggle_approval', withHost((room) => gmToggleApproval(room)));
   socket.on('gm_change_password', withHost((room, { newPassword }) => gmChangePassword(room, newPassword)));
+  socket.on('gm_schedule_event', withHost((room, { eventId }) => gmScheduleEvent(room, eventId)));
   socket.on('gm_handle_approval', ({ requestId, approve }, cb) => {
     const roomId = socketToRoom.get(socket.id);
     if (!roomId) return cb && cb({ error: '未加入房间' });
@@ -275,6 +278,7 @@ io.on('connection', (socket) => {
   socket.on('player_respond_broadcast', withPlayer((room, p, payload) => respondBroadcast(room, p.id, payload)));
   socket.on('player_select_broadcast_responder', withPlayer((room, p, { responderId }) => selectBroadcastResponder(room, p.id, responderId)));
   socket.on('player_respond_deterrence', withPlayer((room, p, payload) => respondDeterrence(room, p.id, payload)));
+  socket.on('player_select_swordholder', withPlayer((room, p, { targetAttackerId }) => selectSwordholderTarget(room, p.id, targetAttackerId)));
 
   socket.on('disconnect', () => {
     const roomId = socketToRoom.get(socket.id);

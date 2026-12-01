@@ -20,6 +20,12 @@ const CATEGORY_STYLE = {
     badge: 'bg-emerald-500/20 text-emerald-300',
     label: '建设',
   },
+  strategy: {
+    border: 'border-amber-500/60',
+    bg: 'from-amber-950/90 to-slate-900',
+    badge: 'bg-amber-500/20 text-amber-300',
+    label: '策略',
+  },
 };
 
 export default function HandArea({
@@ -56,6 +62,14 @@ export default function HandArea({
   const remainingDiscards = Math.max(0, maxDiscards - (gameState.discardsThisTurn || 0));
 
   const selectedCard = (selfPlayer.hand || []).find((c) => c.id === selectedCardId) || null;
+  const getEffectiveCost = (card) => {
+    if (!card) return 0;
+    let c = Number(card.cost || 0);
+    const evtId = gameState.currentEvent?.id;
+    if (evtId === 'cost_plus_one') c += 1;
+    else if (evtId === 'building_discount' && card.category === 'building') c = Math.max(0, c - 1);
+    return c;
+  };
 
   const toggleSwapCard = (id) => {
     setSwapIds((prev) => {
@@ -156,8 +170,23 @@ export default function HandArea({
 
         {/* 自己面前的建设牌（可拆除） */}
         <div className="flex items-center gap-1.5 overflow-x-auto md:block md:flex-1 md:overflow-y-auto">
-          <div className="shrink-0 text-[10px] text-slate-400 md:mb-0.5">
-            已建({selfPlayer.buildings.length})
+          <div className="shrink-0 text-[10px] text-slate-400 md:mb-0.5 flex flex-wrap items-center gap-1">
+            <span>已建({selfPlayer.buildings.length})</span>
+            {selfPlayer.techLockTurns > 0 && (
+              <span className="rounded bg-rose-950/80 border border-rose-500/40 px-1 text-[9px] text-rose-300">
+                🔒锁死{selfPlayer.techLockTurns}
+              </span>
+            )}
+            {selfPlayer.blackDomainActive && (
+              <span className="rounded bg-violet-950/80 border border-violet-500/40 px-1 text-[9px] text-violet-300">
+                🕳️黑域
+              </span>
+            )}
+            {selfPlayer.pendingHiddenBuilding && (
+              <span className="rounded bg-purple-950/80 border border-purple-500/40 px-1 text-[9px] text-purple-300">
+                🕵️下张暗置
+              </span>
+            )}
           </div>
           <div className="flex items-center md:flex-wrap gap-1">
             {selfPlayer.buildings.length === 0 && (
@@ -167,18 +196,30 @@ export default function HandArea({
               <div
                 key={b.id}
                 onClick={() => onInspectBuilding && onInspectBuilding(b, selfPlayer.nickname)}
-                className="flex shrink-0 items-center gap-1 rounded bg-emerald-950/60 border border-emerald-500/30 px-1.5 py-0.5 text-[10px] text-emerald-200 hover:bg-emerald-900/70 cursor-pointer"
+                className={`flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] cursor-pointer ${
+                  b.hidden
+                    ? 'bg-purple-950/60 border-purple-500/40 text-purple-200 hover:bg-purple-900/70'
+                    : 'bg-emerald-950/60 border-emerald-500/30 text-emerald-200 hover:bg-emerald-900/70'
+                }`}
                 title="点击查看建筑详情"
               >
-                <span>{b.name}</span>
-                {isMyTurn && (
+                <span>
+                  {b.name}
+                  {b.hidden ? '(暗)' : ''}
+                  {b.blackDomainStatus === 'removing' ? '(拆除中)' : ''}
+                </span>
+                {isMyTurn && b.blackDomainStatus !== 'removing' && (
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       onDemolishBuilding(b.id);
                     }}
                     className="text-rose-400 hover:text-rose-300 cursor-pointer"
-                    title={`拆除回收 ${Math.floor(b.cost / 2)} 能量`}
+                    title={
+                      b.templateId === 'bld_black_domain'
+                        ? '拆除黑洞（0⚡，当回合不可其他行动，下回合解除）'
+                        : `拆除回收 ${Math.floor(b.cost / 2)} 能量`
+                    }
                   >
                     <Trash2 className="h-2.5 w-2.5" />
                   </button>
@@ -267,11 +308,11 @@ export default function HandArea({
                       onPlayCard(selectedCard);
                       setSelectedCardId(null);
                     }}
-                    disabled={!canPlay || selfPlayer.energy < selectedCard.cost}
+                    disabled={!canPlay || selfPlayer.energy < getEffectiveCost(selectedCard)}
                     title={isFirstRound ? '第一回合不能出牌' : undefined}
                     className="flex shrink-0 items-center gap-1 rounded bg-amber-500 px-2 py-0.5 text-[11px] font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-40 cursor-pointer"
                   >
-                    <Play className="h-3 w-3" /> {isFirstRound ? '首轮禁出' : `打出 (${selectedCard.cost}⚡)`}
+                    <Play className="h-3 w-3" /> {isFirstRound ? '首轮禁出' : `打出 (${getEffectiveCost(selectedCard)}⚡)`}
                   </button>
                   <button
                     onClick={() => {
@@ -302,7 +343,8 @@ export default function HandArea({
               const isSelected = swapMode
                 ? swapIds.includes(card.id)
                 : selectedCardId === card.id;
-              const affordable = selfPlayer.energy >= card.cost;
+              const effCost = getEffectiveCost(card);
+              const affordable = selfPlayer.energy >= effCost;
 
               return (
                 <button
@@ -327,8 +369,8 @@ export default function HandArea({
                     <span className={`rounded px-1 py-0.5 text-[9px] font-bold ${style.badge}`}>
                       {style.label}
                     </span>
-                    <span className="flex items-center gap-0.5 text-[11px] font-bold text-amber-300">
-                      {card.cost}⚡
+                    <span className={`flex items-center gap-0.5 text-[11px] font-bold ${effCost !== card.cost ? 'text-cyan-300' : 'text-amber-300'}`}>
+                      {effCost}⚡
                     </span>
                   </div>
 
@@ -341,6 +383,8 @@ export default function HandArea({
                       ? `范围: ${card.rangeValue >= 999 ? '∞' : card.rangeValue}`
                       : card.category === 'strike'
                       ? `等级: ${card.levelValue >= 999 ? '∞' : card.levelValue}`
+                      : card.category === 'strategy'
+                      ? '策略'
                       : '设施'}
                   </div>
 
@@ -399,11 +443,11 @@ export default function HandArea({
                   onPlayCard(selectedCard);
                   setSelectedCardId(null);
                 }}
-                disabled={!canPlay || !selectedCard || selfPlayer.energy < selectedCard.cost}
+                disabled={!canPlay || !selectedCard || selfPlayer.energy < getEffectiveCost(selectedCard)}
                 className="flex items-center justify-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/90 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-35 disabled:bg-slate-800 disabled:text-slate-400 disabled:border-slate-700 cursor-pointer"
               >
                 <Play className="h-3.5 w-3.5" />
-                {isFirstRound ? '首轮禁出' : selectedCard ? `打出(${selectedCard.cost}⚡)` : '打出'}
+                {isFirstRound ? '首轮禁出' : selectedCard ? `打出(${getEffectiveCost(selectedCard)}⚡)` : '打出'}
               </button>
 
               {selectedCard ? (

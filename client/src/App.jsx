@@ -12,6 +12,7 @@ import {
   BroadcastResponseModal,
   BroadcastSelectModal,
   DeterrenceModal,
+  SwordholderModal,
   HostInspectHandModal,
   HostConsoleModal,
   BuildingDetailModal,
@@ -136,7 +137,7 @@ export default function App() {
   });
 
   const handlePlayCard = (card) => {
-    if (card.category === 'broadcast' || card.category === 'strike') {
+    if (card.category === 'broadcast' || card.category === 'strike' || card.category === 'strategy') {
       setSelectingTargetForCard(card);
     } else {
       emitAction('player_play_card', { cardId: card.id });
@@ -198,6 +199,13 @@ export default function App() {
           <div className="w-[68px] shrink-0" />
         </div>
 
+        {gameState.currentEvent && (
+          <div className="flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-950/70 px-2.5 py-1 text-[11px] text-amber-200">
+            <span className="font-bold shrink-0">🌠 {gameState.currentEvent.name}：</span>
+            <span className="truncate">{gameState.currentEvent.description}</span>
+          </div>
+        )}
+
         {surroundPlayers.length > 0 && (
           <div className="flex items-stretch gap-1.5 overflow-x-auto overflow-y-auto max-h-[28dvh] pb-0.5">
             {surroundPlayers.map(renderSeatCard)}
@@ -222,6 +230,14 @@ export default function App() {
           >
             <BookOpen className="h-3 w-3" /> 规则
           </button>
+          {gameState.currentEvent && (
+            <span
+              title={gameState.currentEvent.description}
+              className="ml-1 flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-950/70 px-2 py-0.5 text-[11px] font-semibold text-amber-200 cursor-help"
+            >
+              🌠 {gameState.currentEvent.name}
+            </span>
+          )}
         </div>
 
         {/* 顶部环绕玩家座位 */}
@@ -356,6 +372,11 @@ export default function App() {
         selfPlayer={selfPlayer}
         onRespond={(payload) => emitAction('player_respond_deterrence', payload)}
       />
+      <SwordholderModal
+        gameState={gameState}
+        selfPlayer={selfPlayer}
+        onSelect={(targetAttackerId) => emitAction('player_select_swordholder', { targetAttackerId })}
+      />
       <HostInspectHandModal
         player={(gameState.players || []).find((p) => p.id === inspectPlayerId) || null}
         onClose={() => setInspectPlayerId(null)}
@@ -376,6 +397,7 @@ export default function App() {
           });
         }}
         onForceDiscard={(pid, cid) => emitAction('gm_force_discard', { playerId: pid, cardId: cid })}
+        onScheduleEvent={(eventId) => emitAction('gm_schedule_event', { eventId })}
       />
       <BuildingDetailModal
         building={inspectedBuilding?.building}

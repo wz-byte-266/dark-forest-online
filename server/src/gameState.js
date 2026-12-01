@@ -1,6 +1,7 @@
 import {
   GM_PASSWORD,
   STAR_METADATA,
+  COSMIC_EVENTS,
   createFullDeck,
   shuffleArray,
 } from './constants.js';
@@ -21,6 +22,7 @@ export function getOrCreateRoom(roomId = 'default') {
       deck: [],
       discardPile: [],
       destroyedStars: [], // 恒星被毁灭的星系 ID
+      revivedStars: [], // 恒星复苏的星系 ID（造物上限为 2）
       clearedStars: [], // 降维打击彻底清除的星系 ID
       inTransitStrikes: [], // [{ id, attackerId, attackerName, cardName, levelValue, strikeType, targetStar, totalDistance, remainingRounds }]
       currentTurnIndex: 0,
@@ -30,6 +32,10 @@ export function getOrCreateRoom(roomId = 'default') {
       discardsThisTurn: 0,
       pendingBroadcast: null,
       pendingDeterrence: null,
+      pendingSwordholder: null,
+      blackDomainDemolishedThisTurn: false,
+      currentEvent: null,
+      nextRoundEventId: null,
       winnerInfo: null,
       gmPassword: GM_PASSWORD,
       requireApproval: true,
@@ -265,6 +271,9 @@ export function admitUserToRoom(room, { socketId, sessionId, nickname, role }) {
       hand: [],
       buildings: [],
       revealedBroadcasts: [],
+      techLockTurns: 0,
+      wallfacerStacks: 0,
+      pendingHiddenBuilding: false,
       alive: true,
     };
     room.players.push(playerEntity);
@@ -355,10 +364,15 @@ export function startGame(room) {
   room.deck = shuffleArray(createFullDeck());
   room.discardPile = [];
   room.destroyedStars = [];
+  room.revivedStars = [];
   room.clearedStars = [];
   room.inTransitStrikes = [];
   room.pendingBroadcast = null;
   room.pendingDeterrence = null;
+  room.pendingSwordholder = null;
+  room.blackDomainDemolishedThisTurn = false;
+  room.currentEvent = null;
+  room.nextRoundEventId = null;
   room.winnerInfo = null;
   room.status = 'playing';
   room.phase = 'action';
@@ -374,6 +388,9 @@ export function startGame(room) {
     p.hand = [];
     p.buildings = [];
     p.revealedBroadcasts = [];
+    p.techLockTurns = 0;
+    p.wallfacerStacks = 0;
+    p.pendingHiddenBuilding = false;
     p.alive = true;
     drawCards(room, p, 4);
   });
@@ -395,10 +412,15 @@ export function resetGame(room) {
   room.deck = [];
   room.discardPile = [];
   room.destroyedStars = [];
+  room.revivedStars = [];
   room.clearedStars = [];
   room.inTransitStrikes = [];
   room.pendingBroadcast = null;
   room.pendingDeterrence = null;
+  room.pendingSwordholder = null;
+  room.blackDomainDemolishedThisTurn = false;
+  room.currentEvent = null;
+  room.nextRoundEventId = null;
   room.winnerInfo = null;
   room.currentTurnIndex = 0;
   room.roundNumber = 1;
@@ -412,6 +434,9 @@ export function resetGame(room) {
     p.hand = [];
     p.buildings = [];
     p.revealedBroadcasts = [];
+    p.techLockTurns = 0;
+    p.wallfacerStacks = 0;
+    p.pendingHiddenBuilding = false;
     p.alive = true;
   }
 
@@ -472,6 +497,32 @@ function checkVictoryCondition(room) {
   return false;
 }
 
+function hasActiveBlackDomain(player) {
+  return player.buildings.some(
+    (b) => b.templateId === 'bld_black_domain' && b.blackDomainStatus === 'active'
+  );
+}
+
+function isImmuneInBlackDomain(player) {
+  return player.buildings.some((b) => b.templateId === 'bld_black_domain');
+}
+
+function isBuildingEffective(player, building) {
+  if ((player.techLockTurns || 0) > 0 && building.templateId !== 'bld_wallfacer') {
+    return false;
+  }
+  return true;
+}
+
+function stripHidden(cards) {
+  return cards.map((c) => {
+    if (!c || !c.hidden) return c;
+    const copy = { ...c };
+    delete copy.hidden;
+    return copy;
+  });
+}
+
 function applyTechLock(room, attackerName, cardName, targetStar, immediate = false) {
   const victims = room.players.filter((p) => p.alive && p.starId === targetStar);
   const logParts = [
@@ -484,17 +535,19 @@ function applyTechLock(room, attackerName, cardName, targetStar, immediate = fal
     logParts.push('该星系暂无文明，打击落空。');
   } else {
     for (const v of victims) {
-      const handBuildingCards = v.hand.filter((c) => c.category === 'building');
-      v.hand = v.hand.filter((c) => c.category !== 'building');
-      const tableBuildings = [...v.buildings];
-      v.buildings = [];
-      const totalDiscarded = handBuildingCards.length + tableBuildings.length;
-      if (totalDiscarded > 0) {
-        room.discardPile.push(...handBuildingCards, ...tableBuildings);
+      if (isImmuneInBlackDomain(v)) {
+        logParts.push(`🕳️ 【${v.nickname}】处于【低光速黑洞】中，免疫了【${cardName}】！`);
+        continue;
       }
-      logParts.push(
-        `【${v.nickname}】遭到科技锁死，弃置了手中 ${handBuildingCards.length} 张与面前 ${tableBuildings.length} 座建造牌！`
-      );
+      const duration = Math.max(0, 2 - (v.wallfacerStacks || 0));
+      if (duration === 0) {
+        logParts.push(`🛡️ 【${v.nickname}】受【面壁者计划】永久减免，免疫了本次【${cardName}】！`);
+      } else {
+        v.techLockTurns = Math.max(v.techLockTurns || 0, duration);
+        logParts.push(
+          `🔒 【${v.nickname}】遭到科技锁死，接下来 ${v.techLockTurns} 个回合已打出的所有建设造物失效（面壁者计划除外），且无法打出手中建设牌！`
+        );
+      }
     }
   }
   addChatMessage(room, {
@@ -535,15 +588,23 @@ export function resolveStrike(room, strikeId) {
     return { ok: true };
   }
 
-  // 降维打击：彻底清除星系，无法防御
+  // 降维打击：彻底清除星系，无法防御（但低光速黑洞免疫）
   if (strike.strikeType === 'dimensional') {
-    if (!room.clearedStars.includes(targetStar)) {
-      room.clearedStars.push(targetStar);
+    const nonImmuneVictims = victims.filter((v) => !isImmuneInBlackDomain(v));
+    const immuneVictims = victims.filter((v) => isImmuneInBlackDomain(v));
+
+    if (immuneVictims.length === 0) {
+      if (!room.clearedStars.includes(targetStar)) {
+        room.clearedStars.push(targetStar);
+      }
+      if (!room.destroyedStars.includes(targetStar)) {
+        room.destroyedStars.push(targetStar);
+      }
     }
-    if (!room.destroyedStars.includes(targetStar)) {
-      room.destroyedStars.push(targetStar);
+    for (const v of immuneVictims) {
+      logParts.push(`🕳️ 【${v.nickname}】处于【低光速黑洞】中，免疫了降维打击！`);
     }
-    for (const v of victims) {
+    for (const v of nonImmuneVictims) {
       eliminatePlayer(room, v, attacker, logParts);
     }
     if (victims.length === 0) {
@@ -559,6 +620,65 @@ export function resolveStrike(room, strikeId) {
     return { ok: true };
   }
 
+  // 非降维打击：先检查哪些受害者拥有有效的【执剑人】（未被科技锁死且不在黑洞中）
+  const swordholderVictims = [];
+  for (const v of victims) {
+    if (isImmuneInBlackDomain(v) || (v.techLockTurns || 0) > 0) continue;
+    const shIdx = v.buildings.findIndex((b) => b.templateId === 'bld_swordholder');
+    if (shIdx !== -1) {
+      const [shCard] = v.buildings.splice(shIdx, 1);
+      room.discardPile.push(...stripHidden([shCard]));
+      swordholderVictims.push(v);
+    }
+  }
+
+  // 水滴突袭（2级，速度2）：按优先级摧毁1张已打出建设牌（防御类优先），无则随机摧毁1张建造手牌，均无则失效，不淘汰玩家
+  if (strike.strikeType === 'droplet') {
+    if (victims.length === 0) {
+      logParts.push('该星系暂无玩家，打击落空。');
+    } else {
+      for (const v of victims) {
+        if (isImmuneInBlackDomain(v)) {
+          logParts.push(`🕳️ 【${v.nickname}】处于【低光速黑洞】中，免疫了【${strike.cardName}】！`);
+          continue;
+        }
+        if (v.buildings.length > 0) {
+          let bestIdx = 0;
+          let bestScore = -1;
+          v.buildings.forEach((b, bIdx) => {
+            const score = (b.survivalLevel || 0) * 1000 + (b.swordholder ? 500 : 0) + (b.cost || 0);
+            if (score > bestScore) {
+              bestScore = score;
+              bestIdx = bIdx;
+            }
+          });
+          const [destroyedBld] = v.buildings.splice(bestIdx, 1);
+          room.discardPile.push(...stripHidden([destroyedBld]));
+          logParts.push(`💧 【${strike.cardName}】精准摧毁了【${v.nickname}】的【${destroyedBld.name}】！`);
+        } else {
+          const handBuildings = v.hand.filter((c) => c.category === 'building');
+          if (handBuildings.length > 0) {
+            const picked = handBuildings[Math.floor(Math.random() * handBuildings.length)];
+            const hIdx = v.hand.findIndex((c) => c.id === picked.id);
+            if (hIdx !== -1) v.hand.splice(hIdx, 1);
+            room.discardPile.push(picked);
+            logParts.push(`💧 【${strike.cardName}】未发现地面造物，随机摧毁了【${v.nickname}】手中 1 张建造牌【${picked.name}】！`);
+          } else {
+            logParts.push(`💧 【${strike.cardName}】抵达，但【${v.nickname}】既无已建造物也无建造手牌，打击失效！`);
+          }
+        }
+      }
+    }
+    addChatMessage(room, {
+      senderName: '系统',
+      senderRole: 'system',
+      text: logParts.join(' '),
+      type: 'alert',
+    });
+    triggerSwordholderAfterStrike(room, swordholderVictims, strike, targetStar);
+    return { ok: true };
+  }
+
   // 光粒打击(2级) & 湮灭打击(3级) 均毁灭目标恒星
   if (strike.levelValue >= 2) {
     if (!room.destroyedStars.includes(targetStar)) {
@@ -567,11 +687,15 @@ export function resolveStrike(room, strikeId) {
     }
   }
 
-  // 湮灭打击(3级) 毁灭所有建造牌，但量子幽灵仍可保命，因此先记录各受害者的最高防御等级
+  // 湮灭打击(3级) 毁灭所有建造牌，但量子幽灵仍可保命，因此先记录各受害者的最高有效防御等级
   const victimDefense = new Map();
   for (const v of victims) {
+    if (isImmuneInBlackDomain(v)) {
+      victimDefense.set(v.id, Infinity);
+      continue;
+    }
     const maxDef = v.buildings.reduce(
-      (max, b) => Math.max(max, b.survivalLevel || 0),
+      (max, b) => (isBuildingEffective(v, b) ? Math.max(max, b.survivalLevel || 0) : max),
       0
     );
     victimDefense.set(v.id, maxDef);
@@ -579,8 +703,9 @@ export function resolveStrike(room, strikeId) {
 
   if (strike.levelValue >= 3) {
     for (const v of victims) {
+      if (isImmuneInBlackDomain(v)) continue;
       if (v.buildings.length > 0) {
-        room.discardPile.push(...v.buildings);
+        room.discardPile.push(...stripHidden(v.buildings));
         v.buildings = [];
         logParts.push(`【${v.nickname}】的建造牌全部被摧毁！`);
       }
@@ -592,13 +717,17 @@ export function resolveStrike(room, strikeId) {
     logParts.push('该星系暂无玩家，未造成文明毁灭。');
   } else {
     for (const v of victims) {
+      if (isImmuneInBlackDomain(v)) {
+        logParts.push(`🕳️ 【${v.nickname}】处于【低光速黑洞】中，免疫了【${strike.cardName}】！`);
+        continue;
+      }
       const maxDef = victimDefense.get(v.id) || 0;
       if (maxDef >= strike.levelValue) {
         logParts.push(`🛡️ 【${v.nickname}】凭借防御设施在 ${strike.levelValue} 级打击中幸存！`);
         if (strike.strikeType === 'thermonuclear' && v.buildings.length > 0) {
           const randIdx = Math.floor(Math.random() * v.buildings.length);
           const [destroyedBld] = v.buildings.splice(randIdx, 1);
-          room.discardPile.push(destroyedBld);
+          room.discardPile.push(...stripHidden([destroyedBld]));
           logParts.push(`💥 热核打击余波摧毁了【${v.nickname}】的随机 1 座建筑【${destroyedBld.name}】！`);
         }
       } else {
@@ -613,6 +742,85 @@ export function resolveStrike(room, strikeId) {
     text: logParts.join(' '),
     type: 'alert',
   });
+  triggerSwordholderAfterStrike(room, swordholderVictims, strike, targetStar);
+  checkVictoryCondition(room);
+  return { ok: true };
+}
+
+function triggerSwordholderAfterStrike(room, swordholderVictims, strike, targetStar) {
+  if (!swordholderVictims || swordholderVictims.length === 0) return;
+  const candidateMap = new Map();
+  if (strike.attackerId) {
+    const atk = room.players.find((p) => p.id === strike.attackerId);
+    if (atk) candidateMap.set(atk.id, atk);
+  }
+  for (const s of room.inTransitStrikes) {
+    if (s.targetStar === targetStar && s.attackerId && !candidateMap.has(s.attackerId)) {
+      const otherAtk = room.players.find((p) => p.id === s.attackerId);
+      if (otherAtk) candidateMap.set(otherAtk.id, otherAtk);
+    }
+  }
+  const candidates = Array.from(candidateMap.values());
+  if (candidates.length === 0) return;
+
+  const defender = swordholderVictims[0];
+  if (candidates.length === 1) {
+    const targetAtk = candidates[0];
+    addChatMessage(room, {
+      senderName: '系统',
+      senderRole: 'system',
+      text: `⚔️ 【执剑人】威慑触发！【${defender.nickname}】耗尽执剑人，向全宇宙公开了攻击者【${targetAtk.nickname}】的真实星系坐标：${targetAtk.starId} 号星系！`,
+      type: 'alert',
+    });
+  } else {
+    room.phase = 'swordholder_select';
+    room.pendingSwordholder = {
+      defenderId: defender.id,
+      defenderName: defender.nickname,
+      targetStar,
+      candidates: candidates.map((a) => ({
+        id: a.id,
+        nickname: a.nickname,
+        starId: a.starId,
+      })),
+    };
+    addChatMessage(room, {
+      senderName: '系统',
+      senderRole: 'system',
+      text: `⚔️ 【执剑人】威慑触发！【${defender.nickname}】同时遭到多名玩家攻击，请选择公开其中 1 位攻击者的真实坐标！`,
+      type: 'alert',
+    });
+  }
+}
+
+export function selectSwordholderTarget(room, playerId, targetAttackerId) {
+  if (room.status !== 'playing' || room.phase !== 'swordholder_select' || !room.pendingSwordholder) {
+    return { error: '当前不在执剑人选择阶段' };
+  }
+  const ps = room.pendingSwordholder;
+  if (ps.defenderId !== playerId) {
+    return { error: '只有执剑人触发者可以选择公开目标' };
+  }
+  const chosen = ps.candidates.find((c) => c.id === targetAttackerId);
+  if (!chosen) {
+    return { error: '无效的攻击者目标' };
+  }
+
+  room.pendingSwordholder = null;
+  room.phase = 'action';
+  addChatMessage(room, {
+    senderName: '系统',
+    senderRole: 'system',
+    text: `⚔️ 【执剑人】威慑公开！【${ps.defenderName}】选择公布了攻击者【${chosen.nickname}】的真实星系坐标：${chosen.starId} 号星系！`,
+    type: 'alert',
+  });
+
+  // 继续结算剩余已到期（remainingRounds <= 0）的在途打击
+  while (room.status === 'playing' && room.phase === 'action') {
+    const nextDue = room.inTransitStrikes.find((s) => s.remainingRounds <= 0);
+    if (!nextDue) break;
+    resolveStrike(room, nextDue.id);
+  }
   checkVictoryCondition(room);
   return { ok: true };
 }
@@ -625,7 +833,7 @@ function eliminatePlayer(room, victim, attacker, logParts) {
     victim.hand = [];
   }
   if (victim.buildings.length > 0) {
-    room.discardPile.push(...victim.buildings);
+    room.discardPile.push(...stripHidden(victim.buildings));
     victim.buildings = [];
   }
   if (victim.revealedBroadcasts.length > 0) {
@@ -643,86 +851,209 @@ function eliminatePlayer(room, victim, attacker, logParts) {
   }
 }
 
-export function advanceTurn(room) {
-  if (room.status !== 'playing') return { error: '游戏未在进行中' };
-
-  // 当前玩家回合结束时，将手牌补充至 4 张
-  const endingPlayer = room.players[room.currentTurnIndex];
-  if (endingPlayer && endingPlayer.alive && endingPlayer.hand.length < 4) {
-    const need = 4 - endingPlayer.hand.length;
-    const drawn = drawCards(room, endingPlayer, need);
-    if (drawn.length > 0) {
-      addChatMessage(room, {
-        senderName: '系统',
-        senderRole: 'system',
-        text: `🃏 【${endingPlayer.nickname}】回合结束，补充了 ${drawn.length} 张手牌（当前 ${endingPlayer.hand.length} 张）。`,
-        type: 'system',
-      });
-    }
+function getEffectiveCardCost(room, card) {
+  let cost = Number(card.cost || 0);
+  const evtId = room.currentEvent?.id;
+  if (evtId === 'cost_plus_one') {
+    cost += 1;
+  } else if (evtId === 'building_discount' && card.category === 'building') {
+    cost = Math.max(0, cost - 1);
   }
+  return cost;
+}
 
-  // 寻找下一个存活玩家
-  const total = room.players.length;
-  let nextIdx = room.currentTurnIndex;
-  let wrapped = false;
-  for (let step = 1; step <= total; step++) {
-    const candidateIdx = (room.currentTurnIndex + step) % total;
-    if (candidateIdx <= room.currentTurnIndex) {
-      wrapped = true;
-    }
-    if (room.players[candidateIdx].alive) {
-      nextIdx = candidateIdx;
-      break;
-    }
+function triggerRoundEvent(room) {
+  if (!room.nextRoundEventId) {
+    room.currentEvent = null;
+    return;
   }
-
-  if (wrapped) {
-    room.roundNumber += 1;
+  const picked = COSMIC_EVENTS.find((e) => e.id === room.nextRoundEventId);
+  room.nextRoundEventId = null;
+  if (!picked) {
+    room.currentEvent = null;
+    return;
   }
-
-  room.currentTurnIndex = nextIdx;
-  room.turnActionMode = null;
-  room.cardsPlayedThisTurn = 0;
-  room.discardsThisTurn = 0;
-  room.phase = 'action';
-
-  const nextPlayer = room.players[nextIdx];
-  if (!nextPlayer || !nextPlayer.alive) {
-    checkVictoryCondition(room);
-    return { ok: true };
-  }
-
-  // 每回合轮到该玩家，自动 +1 基础能量 + 建设牌产电
-  let gained = 1;
-  const starDestroyed = room.destroyedStars.includes(nextPlayer.starId);
-  for (const b of nextPlayer.buildings) {
-    if (b.energyPerTurn) {
-      if (b.dependsOnStar && starDestroyed) continue;
-      gained += b.energyPerTurn;
-    }
-  }
-  nextPlayer.energy += gained;
+  room.currentEvent = { ...picked, roundNumber: room.roundNumber };
 
   addChatMessage(room, {
     senderName: '系统',
     senderRole: 'system',
-    text: `🔄 第 ${room.roundNumber} 轮：轮到【${nextPlayer.nickname}】行动（能量 +${gained}，当前 ${nextPlayer.energy}）。`,
-    type: 'system',
+    text: `🌠 【突发事件 · 第 ${room.roundNumber} 轮】《${picked.name}》：${picked.description}`,
+    type: 'alert',
   });
 
-  // 检查该玩家（或已淘汰玩家遗留的）在途打击倒计时
-  const dueStrikes = [];
-  for (const s of room.inTransitStrikes) {
-    const atk = room.players.find((p) => p.id === s.attackerId);
-    if (s.attackerId === nextPlayer.id || !atk || !atk.alive) {
-      s.remainingRounds -= 1;
-      if (s.remainingRounds <= 0) {
-        dueStrikes.push(s.id);
+  if (picked.id === 'energy_gift') {
+    for (const p of room.players) {
+      if (p.alive && !hasActiveBlackDomain(p)) {
+        p.energy += 1;
+      }
+    }
+  } else if (picked.id === 'extra_draw') {
+    for (const p of room.players) {
+      if (p.alive) {
+        drawCards(room, p, 1);
+      }
+    }
+  } else if (picked.id === 'strike_delay') {
+    for (const s of room.inTransitStrikes) {
+      s.remainingRounds += 1;
+    }
+  }
+}
+
+export function gmScheduleEvent(room, eventId) {
+  if (!eventId) {
+    room.nextRoundEventId = null;
+    return { ok: true };
+  }
+  const picked = COSMIC_EVENTS.find((e) => e.id === eventId);
+  if (!picked) {
+    return { error: '未找到该突发事件' };
+  }
+  room.nextRoundEventId = picked.id;
+  return { ok: true };
+}
+
+export function advanceTurn(room) {
+  if (room.status !== 'playing') return { error: '游戏未在进行中' };
+
+  // 当前玩家回合结束时，将手牌补充至 4 张，并递减科技锁死剩余回合
+  const endingPlayer = room.players[room.currentTurnIndex];
+  if (endingPlayer && endingPlayer.alive) {
+    if ((endingPlayer.techLockTurns || 0) > 0) {
+      endingPlayer.techLockTurns = Math.max(0, endingPlayer.techLockTurns - 1);
+      if (endingPlayer.techLockTurns === 0) {
+        addChatMessage(room, {
+          senderName: '系统',
+          senderRole: 'system',
+          text: `🔓 【${endingPlayer.nickname}】的【科技锁死】效果已解除！`,
+          type: 'system',
+        });
+      }
+    }
+    if (endingPlayer.hand.length < 4) {
+      const need = 4 - endingPlayer.hand.length;
+      const drawn = drawCards(room, endingPlayer, need);
+      if (drawn.length > 0) {
+        addChatMessage(room, {
+          senderName: '系统',
+          senderRole: 'system',
+          text: `🃏 【${endingPlayer.nickname}】回合结束，补充了 ${drawn.length} 张手牌（当前 ${endingPlayer.hand.length} 张）。`,
+          type: 'system',
+        });
       }
     }
   }
-  for (const sId of dueStrikes) {
-    resolveStrike(room, sId);
+
+  // 寻找下一个存活玩家（若该玩家因黑洞维持能量耗尽而死，则继续顺延）
+  for (let guard = 0; guard < room.players.length; guard++) {
+    const total = room.players.length;
+    let nextIdx = room.currentTurnIndex;
+    let wrapped = false;
+    for (let step = 1; step <= total; step++) {
+      const candidateIdx = (room.currentTurnIndex + step) % total;
+      if (candidateIdx <= room.currentTurnIndex) {
+        wrapped = true;
+      }
+      if (room.players[candidateIdx].alive) {
+        nextIdx = candidateIdx;
+        break;
+      }
+    }
+
+    if (wrapped) {
+      room.roundNumber += 1;
+      triggerRoundEvent(room);
+    }
+
+    room.currentTurnIndex = nextIdx;
+    room.turnActionMode = null;
+    room.cardsPlayedThisTurn = 0;
+    room.discardsThisTurn = 0;
+    room.blackDomainDemolishedThisTurn = false;
+    room.phase = 'action';
+
+    const nextPlayer = room.players[nextIdx];
+    if (!nextPlayer || !nextPlayer.alive) {
+      checkVictoryCondition(room);
+      return { ok: true };
+    }
+
+    // 检查低光速黑洞状态
+    const bdIdx = nextPlayer.buildings.findIndex((b) => b.templateId === 'bld_black_domain');
+    if (bdIdx !== -1) {
+      const bd = nextPlayer.buildings[bdIdx];
+      if (bd.blackDomainStatus === 'removing') {
+        nextPlayer.buildings.splice(bdIdx, 1);
+        room.discardPile.push(...stripHidden([bd]));
+        addChatMessage(room, {
+          senderName: '系统',
+          senderRole: 'system',
+          text: `🕳️ 【${nextPlayer.nickname}】的【低光速黑洞】已正式解除！`,
+          type: 'alert',
+        });
+      } else {
+        bd.blackDomainStatus = 'active';
+        if (nextPlayer.energy >= 1) {
+          nextPlayer.energy -= 1;
+          addChatMessage(room, {
+            senderName: '系统',
+            senderRole: 'system',
+            text: `🔄 第 ${room.roundNumber} 轮：轮到【${nextPlayer.nickname}】行动（🕳️ 处于低光速黑洞中，无法获取能量，支付 1 点维持能量，剩余 ${nextPlayer.energy}）。`,
+            type: 'system',
+          });
+        } else {
+          const bdLogs = [`🕳️ 【${nextPlayer.nickname}】的【低光速黑洞】维持能量耗尽！`];
+          eliminatePlayer(room, nextPlayer, null, bdLogs);
+          addChatMessage(room, {
+            senderName: '系统',
+            senderRole: 'system',
+            text: bdLogs.join(' '),
+            type: 'alert',
+          });
+          if (checkVictoryCondition(room) || room.players.filter((p) => p.alive).length === 0) {
+            return { ok: true };
+          }
+          continue;
+        }
+      }
+    }
+
+    // 未处于黑洞生效中：正常 +1 基础能量 + 有效建设牌产电
+    if (!hasActiveBlackDomain(nextPlayer)) {
+      let gained = 1;
+      const starDestroyed = room.destroyedStars.includes(nextPlayer.starId);
+      const prodMultiplier = room.currentEvent?.id === 'double_production' ? 2 : 1;
+      for (const b of nextPlayer.buildings) {
+        if (b.energyPerTurn && isBuildingEffective(nextPlayer, b)) {
+          if (b.dependsOnStar && starDestroyed) continue;
+          gained += b.energyPerTurn * prodMultiplier;
+        }
+      }
+      nextPlayer.energy += gained;
+
+      addChatMessage(room, {
+        senderName: '系统',
+        senderRole: 'system',
+        text: `🔄 第 ${room.roundNumber} 轮：轮到【${nextPlayer.nickname}】行动（能量 +${gained}，当前 ${nextPlayer.energy}）。`,
+        type: 'system',
+      });
+    }
+
+    // 检查该玩家（或已淘汰玩家遗留的）在途打击倒计时
+    for (const s of room.inTransitStrikes) {
+      const atk = room.players.find((p) => p.id === s.attackerId);
+      if (s.attackerId === nextPlayer.id || !atk || !atk.alive) {
+        s.remainingRounds -= 1;
+      }
+    }
+    while (room.status === 'playing' && room.phase === 'action') {
+      const nextDue = room.inTransitStrikes.find((s) => s.remainingRounds <= 0);
+      if (!nextDue) break;
+      resolveStrike(room, nextDue.id);
+    }
+
+    return { ok: true };
   }
 
   return { ok: true };
@@ -735,6 +1066,9 @@ export function swapCards(room, playerId, cardIds) {
   const current = getCurrentPlayer(room);
   if (!current || current.id !== playerId) {
     return { error: '不是你的回合' };
+  }
+  if (room.blackDomainDemolishedThisTurn) {
+    return { error: '本回合已主动拆除低光速黑洞，不能进行其他行动，请结束回合' };
   }
   if (!Array.isArray(cardIds) || cardIds.length === 0) {
     return { error: '请选择至少 1 张要遗弃更换的手牌' };
@@ -782,20 +1116,40 @@ export function playCard(room, playerId, cardId, targetStar = null) {
   if (!current || current.id !== playerId) {
     return { error: '不是你的回合' };
   }
+  if (room.blackDomainDemolishedThisTurn) {
+    return { error: '本回合已主动拆除低光速黑洞，不能进行其他行动，请结束回合' };
+  }
   if (room.roundNumber === 1) {
     return { error: '第 1 轮（第一回合）不能出牌，只能弃/换 1 张牌或直接结束回合' };
+  }
+  if (room.blackDomainDemolishedThisTurn) {
+    return { error: '本回合已主动拆除低光速黑洞，不能进行其他行动，请结束回合' };
   }
 
   const cardIdx = current.hand.findIndex((c) => c.id === cardId);
   if (cardIdx === -1) return { error: '手牌中未找到该卡牌' };
   const card = current.hand[cardIdx];
 
-  if (current.energy < card.cost) {
-    return { error: `能量不足（需要 ${card.cost}，当前 ${current.energy}）` };
+  if (hasActiveBlackDomain(current) && (card.category === 'strike' || card.category === 'broadcast')) {
+    return { error: '处于【低光速黑洞】生效期间，无法打出打击牌或广播牌' };
+  }
+  if (card.category === 'building' && (current.techLockTurns || 0) > 0) {
+    return { error: `你正处于【科技锁死】状态（剩余 ${current.techLockTurns} 回合），无法打出建设牌` };
   }
 
-  // 广播牌与打击牌必须指定有效目标星系
-  if (card.category === 'broadcast' || card.category === 'strike') {
+  const effectiveCost = getEffectiveCardCost(room, card);
+  if (current.energy < effectiveCost) {
+    return { error: `能量不足（需要 ${effectiveCost}，当前 ${current.energy}）` };
+  }
+
+  if (card.templateId === 'bc_no_answer') {
+    if (current.energy - effectiveCost <= 0 && current.hand.length - 1 <= 0) {
+      return { error: '打出【不要回答！】后将没有能量和手牌来承担无人回应的惩罚，不允许打出' };
+    }
+  }
+
+  // 广播牌、打击牌与策略牌必须指定有效目标星系
+  if (card.category === 'broadcast' || card.category === 'strike' || card.category === 'strategy') {
     const tStar = Number(targetStar);
     if (!STAR_METADATA[tStar] || room.clearedStars.includes(tStar)) {
       return { error: '请选择有效的未清除目标星系（1~9）' };
@@ -808,6 +1162,21 @@ export function playCard(room, playerId, cardId, targetStar = null) {
         };
       }
     }
+    if (card.templateId === 'str_civilization_years') {
+      if (!room.destroyedStars.includes(tStar)) {
+        return { error: '只能指定恒星已被毁灭（且未被降维清除）的星系使其复苏' };
+      }
+    }
+  }
+
+  // 复苏星系造物上限为 2 检查（光速飞船不占星系造物位）
+  if (
+    card.category === 'building' &&
+    card.templateId !== 'bld_lightspeed' &&
+    room.revivedStars.includes(current.starId) &&
+    current.buildings.length >= 2
+  ) {
+    return { error: '所在星系为复苏星系，造物数量已达上限（最多 2 个），请先拆除后再建造' };
   }
 
   // 戴森球每星系限建1个检查
@@ -824,7 +1193,7 @@ export function playCard(room, playerId, cardId, targetStar = null) {
   }
 
   // 扣除能量与手牌（回合结束时统一补至 4 张）
-  current.energy -= card.cost;
+  current.energy -= effectiveCost;
   current.hand.splice(cardIdx, 1);
   room.turnActionMode = 'play';
   room.cardsPlayedThisTurn += 1;
@@ -834,26 +1203,30 @@ export function playCard(room, playerId, cardId, targetStar = null) {
     const tStar = Number(targetStar);
     const inRangeStars = getStarsWithinRange(tStar, card.rangeValue, room.clearedStars);
     const eligiblePlayers = room.players.filter(
-      (p) => p.alive && p.id !== current.id && inRangeStars.has(p.starId)
+      (p) => p.alive && p.id !== current.id && inRangeStars.has(p.starId) && !hasActiveBlackDomain(p)
     );
     const mustRespondIds = eligiblePlayers
       .filter(
         (p) =>
           p.starId === tStar &&
-          !p.buildings.some((b) => b.templateId === 'bld_listener')
+          !p.buildings.some((b) => b.templateId === 'bld_listener' && isBuildingEffective(p, b))
       )
       .map((p) => p.id);
 
     if (eligiblePlayers.length === 0) {
-      // 无人处于接收范围，暗置弃牌，发布者 +1 能量
       room.discardPile.push(card);
-      current.energy += 1;
-      addChatMessage(room, {
-        senderName: '系统',
-        senderRole: 'system',
-        text: `📡 【${current.nickname}】向 ${tStar} 号星系发起广播，但范围内无人回应，暗置弃牌并获得 +1 能量！`,
-        type: 'system',
-      });
+      if (card.intent === 'no_answer') {
+        applyNoAnswerPenalty(room, current);
+      } else {
+        // 无人处于接收范围，暗置弃牌，发布者 +1 能量
+        current.energy += 1;
+        addChatMessage(room, {
+          senderName: '系统',
+          senderRole: 'system',
+          text: `📡 【${current.nickname}】向 ${tStar} 号星系发起广播，但范围内无人回应，暗置弃牌并获得 +1 能量！`,
+          type: 'system',
+        });
+      }
       return { ok: true };
     }
 
@@ -930,7 +1303,7 @@ export function playCard(room, playerId, cardId, targetStar = null) {
       current.buildings = [];
       const totalDiscarded = handBuildingCards.length + tableBuildings.length;
       if (totalDiscarded > 0) {
-        room.discardPile.push(...handBuildingCards, ...tableBuildings);
+        room.discardPile.push(...handBuildingCards, ...stripHidden(tableBuildings));
       }
       room.discardPile.push(card);
       addChatMessage(room, {
@@ -942,13 +1315,63 @@ export function playCard(room, playerId, cardId, targetStar = null) {
       return { ok: true };
     }
 
-    current.buildings.push(card);
+    if (card.templateId === 'bld_wallfacer') {
+      current.wallfacerStacks = (current.wallfacerStacks || 0) + 1;
+      current.pendingHiddenBuilding = true;
+      current.buildings.push(card);
+      addChatMessage(room, {
+        senderName: '系统',
+        senderRole: 'system',
+        text: `🏗️ 【${current.nickname}】启动了【${card.name}】（科技锁死回合永久-1，下 1 张建设牌将暗置）。`,
+        type: 'system',
+      });
+      return { ok: true };
+    }
+
+    const builtCard = { ...card };
+    if (builtCard.templateId === 'bld_black_domain') {
+      builtCard.blackDomainStatus = 'activating';
+    }
+    if (current.pendingHiddenBuilding) {
+      builtCard.hidden = true;
+      current.pendingHiddenBuilding = false;
+      current.buildings.push(builtCard);
+      addChatMessage(room, {
+        senderName: '系统',
+        senderRole: 'system',
+        text: `🏗️ 【${current.nickname}】在【面壁者计划】掩护下暗置建造了 1 座【未知造物】。`,
+        type: 'system',
+      });
+      return { ok: true };
+    }
+
+    current.buildings.push(builtCard);
     addChatMessage(room, {
       senderName: '系统',
       senderRole: 'system',
-      text: `🏗️ 【${current.nickname}】建造了【${card.name}】。`,
+      text: `🏗️ 【${current.nickname}】建造了【${builtCard.name}】。`,
       type: 'system',
     });
+    return { ok: true };
+  }
+
+  // 4. 策略牌处理
+  if (card.category === 'strategy') {
+    const tStar = Number(targetStar);
+    room.discardPile.push(card);
+    if (card.templateId === 'str_civilization_years') {
+      room.destroyedStars = room.destroyedStars.filter((s) => s !== tStar);
+      if (!room.revivedStars.includes(tStar)) {
+        room.revivedStars.push(tStar);
+      }
+      addChatMessage(room, {
+        senderName: '系统',
+        senderRole: 'system',
+        text: `🌱 【${current.nickname}】打出了【${card.name}】，${tStar} 号星系的恒星成功复苏！（该星系内每位玩家造物上限锁定为 2）`,
+        type: 'alert',
+      });
+      return { ok: true };
+    }
     return { ok: true };
   }
 
@@ -961,7 +1384,8 @@ function enqueueStrike(room, attacker, card, targetStar, secretCounter = false) 
     return;
   }
   const dist = getShortestDistance(attacker.starId, targetStar, room.clearedStars);
-  const effectiveDist = dist <= 0 ? 1 : dist;
+  const speed = card.speed || 1;
+  const effectiveDist = dist <= 0 ? 1 : Math.ceil(dist / speed);
   const strikeObj = {
     id: `stk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     attackerId: attacker.id,
@@ -981,6 +1405,32 @@ function enqueueStrike(room, attacker, card, targetStar, secretCounter = false) 
     text: secretCounter
       ? `🚀 【${attacker.nickname}】已发射秘密反击打击（卡牌与抵达时间保密）！`
       : `🚀 【${attacker.nickname}】向 ${targetStar} 号星系发射了【${card.name}】（飞行中，抵达时间保密）！`,
+    type: 'alert',
+  });
+}
+
+function applyNoAnswerPenalty(room, broadcaster) {
+  for (const p of room.players) {
+    if (p.alive && p.id !== broadcaster.id && !hasActiveBlackDomain(p)) {
+      p.energy += 1;
+    }
+  }
+  let penaltyText = '';
+  if (broadcaster.energy >= 1) {
+    broadcaster.energy -= 1;
+    penaltyText = '自身 -1 能量';
+  } else if (broadcaster.hand.length > 0) {
+    const randIdx = Math.floor(Math.random() * broadcaster.hand.length);
+    const [discarded] = broadcaster.hand.splice(randIdx, 1);
+    room.discardPile.push(discarded);
+    penaltyText = `能量不足，随机弃置 1 张手牌【${discarded.name}】`;
+  } else {
+    penaltyText = '无能量与手牌可扣除';
+  }
+  addChatMessage(room, {
+    senderName: '系统',
+    senderRole: 'system',
+    text: `📡 【不要回答！】无人回应，其他所有存活玩家 +1 能量，【${broadcaster.nickname}】${penaltyText}！`,
     type: 'alert',
   });
 }
@@ -1039,16 +1489,20 @@ export function respondBroadcast(room, playerId, { decline, cardId, isEmptyRespo
   if (allAnswered) {
     const responders = pb.eligiblePlayerIds.filter((id) => !pb.responses[id].declined);
     if (responders.length === 0) {
-      // 无人回应：暗置弃牌，发布者 +1 能量
       room.discardPile.push(pb.card);
       const broadcaster = room.players.find((p) => p.id === pb.broadcasterId);
-      if (broadcaster) broadcaster.energy += 1;
-      addChatMessage(room, {
-        senderName: '系统',
-        senderRole: 'system',
-        text: `📡 所有范围内玩家均未回应，【${pb.broadcasterName}】暗置弃牌并获得 +1 能量。`,
-        type: 'system',
-      });
+      if (pb.card.intent === 'no_answer' && broadcaster) {
+        applyNoAnswerPenalty(room, broadcaster);
+      } else {
+        // 无人回应：暗置弃牌，发布者 +1 能量
+        if (broadcaster) broadcaster.energy += 1;
+        addChatMessage(room, {
+          senderName: '系统',
+          senderRole: 'system',
+          text: `📡 所有范围内玩家均未回应，【${pb.broadcasterName}】暗置弃牌并获得 +1 能量。`,
+          type: 'system',
+        });
+      }
       room.pendingBroadcast = null;
       room.phase = 'action';
     } else if (responders.length === 1) {
@@ -1092,6 +1546,27 @@ function settleBroadcastPair(room, responderId) {
   // 广播牌明置在各自面前（可被牌堆重洗）
   broadcaster.revealedBroadcasts.push(pb.card);
 
+  if (pb.card.intent === 'no_answer') {
+    if (!respInfo.isEmptyResponse && respInfo.card) {
+      const rCardIdx = responder.hand.findIndex((c) => c.id === respInfo.card.id);
+      if (rCardIdx !== -1) {
+        responder.hand.splice(rCardIdx, 1);
+      }
+      responder.revealedBroadcasts.push(respInfo.card);
+    }
+    const rawTag = STAR_METADATA[responder.starId]?.tag || '未知';
+    const vagueZone = rawTag.replace('星系', '');
+    addChatMessage(room, {
+      senderName: '系统',
+      senderRole: 'system',
+      text: `📡 【不要回答！】结算！【${broadcaster.nickname}】亮出【${pb.card.name}】，回应者【${responder.nickname}】的模糊坐标暴露：【${vagueZone}】！`,
+      type: 'alert',
+    });
+    room.pendingBroadcast = null;
+    room.phase = 'action';
+    return;
+  }
+
   if (respInfo.isEmptyResponse) {
     addChatMessage(room, {
       senderName: '系统',
@@ -1116,11 +1591,11 @@ function settleBroadcastPair(room, responderId) {
       bGain = 3;
       rGain = 3;
     } else if (bIntent === 'disguise' && rIntent === 'coop') {
-      bGain = 5;
+      bGain = 6;
       rGain = 0;
     } else if (bIntent === 'coop' && rIntent === 'disguise') {
       bGain = 0;
-      rGain = 5;
+      rGain = 6;
     }
 
     broadcaster.energy += bGain;
@@ -1132,6 +1607,26 @@ function settleBroadcastPair(room, responderId) {
       text: `📡 广播亮牌结算！【${broadcaster.nickname}】(${pb.card.name}, +${bGain}能量) vs 【${responder.nickname}】(${respInfo.card.name}, +${rGain}能量)！`,
       type: 'alert',
     });
+
+    // 当玩家面前明置的伪装广播牌达到 3 张时，向全宇宙公布其模糊坐标
+    for (const [p, intent] of [
+      [broadcaster, bIntent],
+      [responder, rIntent],
+    ]) {
+      if (intent === 'disguise') {
+        const disguiseCount = p.revealedBroadcasts.filter((c) => c.intent === 'disguise').length;
+        if (disguiseCount >= 3) {
+          const rawTag = STAR_METADATA[p.starId]?.tag || '未知';
+          const vagueZone = rawTag.replace('星系', '');
+          addChatMessage(room, {
+            senderName: '系统',
+            senderRole: 'system',
+            text: `🚨 【猜疑链反噬】【${p.nickname}】面前已累计亮出 ${disguiseCount} 张伪装广播牌，信号特征暴露，模糊坐标公布：【${vagueZone}】！`,
+            type: 'alert',
+          });
+        }
+      }
+    }
   }
 
   room.pendingBroadcast = null;
@@ -1164,8 +1659,9 @@ export function respondDeterrence(room, playerId, { action, cardId }) {
     if (action === 'counter') {
       const card = defender.hand.find((c) => c.id === cardId && c.category === 'strike');
       if (!card) return { error: '请选择手中有效的打击牌进行威慑亮牌' };
-      if (defender.energy < card.cost) {
-        return { error: `能量不足以启动该反击牌（需要 ${card.cost}，当前 ${defender.energy}）` };
+      const counterEffectiveCost = getEffectiveCardCost(room, card);
+      if (defender.energy < counterEffectiveCost) {
+        return { error: `能量不足以启动该反击牌（需要 ${counterEffectiveCost}，当前 ${defender.energy}）` };
       }
       pd.defenderDeclaredCard = card;
       room.phase = 'deterrence_attacker';
@@ -1216,13 +1712,14 @@ export function respondDeterrence(room, playerId, { action, cardId }) {
         type: 'alert',
       });
       enqueueStrike(room, attacker, pd.strikeCard, pd.targetStar);
-      if (counterCard && defender.energy >= counterCard.cost) {
+      const counterCost = counterCard ? getEffectiveCardCost(room, counterCard) : 0;
+      if (counterCard && defender.energy >= counterCost) {
         const cIdx = defender.hand.findIndex((c) => c.id === counterCard.id);
         if (cIdx !== -1) {
           defender.hand.splice(cIdx, 1);
           room.discardPile.push(counterCard);
         }
-        defender.energy -= counterCard.cost;
+        defender.energy -= counterCost;
         enqueueStrike(room, defender, counterCard, attacker.starId, true);
       }
       return { ok: true };
@@ -1240,10 +1737,33 @@ export function demolishBuilding(room, playerId, buildingId) {
   if (!current || current.id !== playerId) {
     return { error: '只能在自己回合内拆除建筑' };
   }
+  if (room.blackDomainDemolishedThisTurn) {
+    return { error: '本回合已主动拆除低光速黑洞，不能进行其他行动，请结束回合' };
+  }
   const bIdx = current.buildings.findIndex((b) => b.id === buildingId);
   if (bIdx === -1) return { error: '未找到该建筑' };
+  const targetBld = current.buildings[bIdx];
+
+  if (targetBld.templateId === 'bld_black_domain') {
+    if (targetBld.blackDomainStatus === 'removing') {
+      return { error: '低光速黑洞已经在拆除中，将在下回合初正式解除' };
+    }
+    if (room.cardsPlayedThisTurn > 0 || (room.discardsThisTurn || 0) > 0) {
+      return { error: '拆除【低光速黑洞】的当回合不能进行其他行动，请下回合再拆除' };
+    }
+    targetBld.blackDomainStatus = 'removing';
+    room.blackDomainDemolishedThisTurn = true;
+    addChatMessage(room, {
+      senderName: '系统',
+      senderRole: 'system',
+      text: `🔧 【${current.nickname}】开始拆除【低光速黑洞】（不返还能量，本回合不可进行其他行动，下一回合初正式解除）。`,
+      type: 'alert',
+    });
+    return { ok: true };
+  }
+
   const [removed] = current.buildings.splice(bIdx, 1);
-  room.discardPile.push(removed);
+  room.discardPile.push(...stripHidden([removed]));
   const refund = Math.floor(removed.cost / 2);
   current.energy += refund;
   addChatMessage(room, {
@@ -1506,6 +2026,20 @@ export function getClientView(room, client) {
     const isSelf = client.role === 'player' && client.id === p.id;
     const canSeeSecret = isHost || isSelf || isEnded;
 
+    const visibleBuildings = (p.buildings || []).map((b) => {
+      if (!canSeeSecret && b.hidden) {
+        return {
+          id: b.id,
+          name: '暗置造物',
+          cost: '?',
+          hidden: true,
+          dependsOnStar: false,
+          description: '受面壁者计划掩护的未知建造牌，直到被毁灭前对其他玩家保密。',
+        };
+      }
+      return b;
+    });
+
     return {
       id: p.id,
       nickname: p.nickname,
@@ -1513,8 +2047,12 @@ export function getClientView(room, client) {
       alive: p.alive,
       energy: p.energy,
       handCount: p.hand.length,
-      buildings: p.buildings,
+      buildings: visibleBuildings,
       revealedBroadcasts: p.revealedBroadcasts,
+      techLockTurns: p.techLockTurns || 0,
+      wallfacerStacks: p.wallfacerStacks || 0,
+      pendingHiddenBuilding: canSeeSecret ? Boolean(p.pendingHiddenBuilding) : false,
+      blackDomainActive: hasActiveBlackDomain(p),
       // 秘密信息严格过滤
       starId: canSeeSecret ? p.starId : null,
       hand: canSeeSecret ? p.hand : undefined,
@@ -1600,6 +2138,20 @@ export function getClientView(room, client) {
     };
   }
 
+  let filteredSwordholder = null;
+  if (room.pendingSwordholder) {
+    const ps = room.pendingSwordholder;
+    filteredSwordholder = {
+      defenderId: ps.defenderId,
+      defenderName: ps.defenderName,
+      targetStar: ps.targetStar,
+      candidates: ps.candidates.map((c) => ({
+        id: c.id,
+        nickname: c.nickname,
+      })),
+    };
+  }
+
   return {
     roomId: room.roomId,
     self: {
@@ -1615,9 +2167,14 @@ export function getClientView(room, client) {
     cardsPlayedThisTurn: room.cardsPlayedThisTurn,
     discardsThisTurn: room.discardsThisTurn || 0,
     maxDiscardsPerTurn: room.roundNumber === 1 ? 1 : MAX_DISCARD_PER_TURN,
+    blackDomainDemolishedThisTurn: Boolean(room.blackDomainDemolishedThisTurn),
+    currentEvent: room.currentEvent,
+    nextRoundEventId: isHost ? room.nextRoundEventId : null,
+    cosmicEvents: isHost ? COSMIC_EVENTS : [],
     deckCount: room.deck.length,
     discardCount: room.discardPile.length,
     destroyedStars: room.destroyedStars,
+    revivedStars: room.revivedStars || [],
     clearedStars: room.clearedStars,
     host: room.host
       ? { nickname: room.host.nickname, connected: room.host.connected }
@@ -1636,6 +2193,7 @@ export function getClientView(room, client) {
     inTransitStrikes: filteredStrikes,
     pendingBroadcast: filteredBroadcast,
     pendingDeterrence: filteredDeterrence,
+    pendingSwordholder: filteredSwordholder,
     winnerInfo: room.winnerInfo,
     chatMessages: room.chatMessages,
   };

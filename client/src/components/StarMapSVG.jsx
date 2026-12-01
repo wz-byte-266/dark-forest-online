@@ -371,7 +371,11 @@ export default function StarMapSVG({
           const isMyStar = selfPlayer?.starId === node.id && showSecretStar;
           const occupants = playersByStar[node.id] || [];
           const inBroadcastRange = !allowedBroadcastStars || allowedBroadcastStars.has(node.id);
-          const canSelect = Boolean(selectingTargetForCard && !isCleared && inBroadcastRange);
+          const matchesStrategyRule =
+            selectingTargetForCard?.templateId !== 'str_civilization_years' || isDestroyed;
+          const canSelect = Boolean(
+            selectingTargetForCard && !isCleared && inBroadcastRange && matchesStrategyRule
+          );
 
           let fill = '#0f172a';
           let stroke = '#38bdf8';

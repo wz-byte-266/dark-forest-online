@@ -191,6 +191,41 @@ export function DeterrenceModal({ gameState, selfPlayer, onRespond }) {
   return null;
 }
 
+export function SwordholderModal({ gameState, selfPlayer, onSelect }) {
+  const ps = gameState.pendingSwordholder;
+  if (!ps || !selfPlayer || gameState.phase !== 'swordholder_select' || ps.defenderId !== selfPlayer.id) {
+    return null;
+  }
+
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+      <div className="w-full max-w-md rounded-2xl border border-amber-500/60 bg-slate-900 p-5 shadow-2xl">
+        <div className="flex items-center gap-2 text-amber-400 mb-2">
+          <ShieldAlert className="h-5 w-5" />
+          <h3 className="text-base font-bold">⚔️ 执剑人威慑触发！</h3>
+        </div>
+        <p className="text-xs text-slate-300 mb-3">
+          你所在星系（{ps.targetStar} 号）同时遭到多名玩家打击锁定，请选择向全宇宙公开其中 <strong>1 位</strong>攻击者的真实星系坐标：
+        </p>
+        <div className="space-y-2">
+          {ps.candidates.map((c) => (
+            <button
+              key={c.id}
+              onClick={() => onSelect(c.id)}
+              className="flex w-full items-center justify-between rounded-xl border border-amber-500/40 bg-amber-950/40 px-3 py-2 text-xs hover:bg-amber-900/50 cursor-pointer"
+            >
+              <span className="font-bold text-slate-100">{c.nickname}</span>
+              <span className="rounded bg-amber-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                公开坐标
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function HostInspectHandModal({ player, onClose, onForceDiscard }) {
   if (!player) return null;
   return (
@@ -242,6 +277,7 @@ export function HostConsoleModal({
   onToggleApproval,
   onChangePassword,
   onForceDiscard,
+  onScheduleEvent,
 }) {
   const [editingId, setEditingId] = useState(null);
   const [editingName, setEditingName] = useState('');
@@ -329,6 +365,46 @@ export function HostConsoleModal({
 
         {/* 内容区 */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {/* 突发事件调度（下轮生效） */}
+          <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-3">
+            <div className="flex items-center justify-between mb-2">
+              <h4 className="text-xs font-bold text-amber-300">
+                🌠 突发事件调度（下轮轮首生效，对玩家保密）
+              </h4>
+              {gameState.nextRoundEventId && (
+                <button
+                  onClick={() => onScheduleEvent && onScheduleEvent(null)}
+                  className="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300 hover:bg-slate-700 cursor-pointer"
+                >
+                  取消预约
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              {(gameState.cosmicEvents || []).map((ev) => {
+                const selected = gameState.nextRoundEventId === ev.id;
+                return (
+                  <button
+                    key={ev.id}
+                    type="button"
+                    onClick={() => onScheduleEvent && onScheduleEvent(selected ? null : ev.id)}
+                    className={`rounded-lg border p-2 text-left text-[11px] transition cursor-pointer ${
+                      selected
+                        ? 'border-amber-400 bg-amber-500/20 text-amber-100 ring-1 ring-amber-400/50'
+                        : 'border-slate-800 bg-slate-900/70 text-slate-300 hover:border-amber-500/40'
+                    }`}
+                  >
+                    <div className="font-bold flex items-center justify-between">
+                      <span>{ev.name}</span>
+                      {selected && <span className="text-[10px] text-amber-300">✓ 已预约下轮</span>}
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-0.5 leading-snug">{ev.description}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* 待审批入房申请 */}
           {pendingRequests.length > 0 && (
             <div>
@@ -573,6 +649,12 @@ export function HostConsoleModal({
 export function BuildingDetailModal({ building, ownerName, onClose }) {
   if (!building) return null;
   const dependsOnStar = Boolean(building.dependsOnStar);
+  const isMasked = building.hidden && building.cost === '?';
+  const refundText = isMasked
+    ? '未知'
+    : building.templateId === 'bld_black_domain'
+    ? '0⚡（下回合初解除）'
+    : `${Math.floor(building.cost / 2)}⚡`;
   return (
     <div
       onClick={onClose}
@@ -586,6 +668,11 @@ export function BuildingDetailModal({ building, ownerName, onClose }) {
           <div className="flex items-center gap-2 text-emerald-300">
             <Building2 className="h-4 w-4" />
             <h3 className="text-sm font-bold">{building.name}</h3>
+            {building.hidden && (
+              <span className="rounded bg-purple-950/80 border border-purple-500/40 px-1.5 py-0.5 text-[10px] text-purple-300">
+                暗置
+              </span>
+            )}
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-200 cursor-pointer">
             <X className="h-4 w-4" />
@@ -603,21 +690,23 @@ export function BuildingDetailModal({ building, ownerName, onClose }) {
               建造费用：{building.cost}⚡
             </span>
             <span className="rounded bg-slate-800 px-2 py-0.5 text-slate-300">
-              拆除回收：{Math.floor(building.cost / 2)}⚡
+              拆除回收：{refundText}
             </span>
           </div>
 
-          <div
-            className={`rounded-lg border px-2.5 py-1.5 font-semibold ${
-              dependsOnStar
-                ? 'border-amber-500/40 bg-amber-950/40 text-amber-300'
-                : 'border-emerald-500/40 bg-emerald-950/40 text-emerald-300'
-            }`}
-          >
-            {dependsOnStar
-              ? '⚠️ 依赖恒星（所在星系恒星毁灭后失效）'
-              : '✅ 不依赖恒星（恒星毁灭后依然有效）'}
-          </div>
+          {!isMasked && (
+            <div
+              className={`rounded-lg border px-2.5 py-1.5 font-semibold ${
+                dependsOnStar
+                  ? 'border-amber-500/40 bg-amber-950/40 text-amber-300'
+                  : 'border-emerald-500/40 bg-emerald-950/40 text-emerald-300'
+              }`}
+            >
+              {dependsOnStar
+                ? '⚠️ 依赖恒星（所在星系恒星毁灭后失效）'
+                : '✅ 不依赖恒星（恒星毁灭后依然有效）'}
+            </div>
+          )}
 
           <p className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 text-slate-200 leading-relaxed">
             {building.description}
@@ -658,6 +747,7 @@ export function RulesModal({ open, onClose }) {
               <li><strong>第 1 轮限制</strong>：每位玩家第一回合<strong>不能出牌</strong>，只能选择弃/换 <strong>1 张</strong>手牌或直接结束回合。</li>
               <li>第 2 轮起回合内可自由进行多次操作（能量足够即可）：<strong>打出</strong>手牌、单张<strong>弃置</strong>或批量<strong>换牌</strong>（每回合最多 2 张）、<strong>拆除</strong>建筑（回收一半能量，向下取整）。出牌、弃牌或被摧毁手牌后均不立即补牌。</li>
               <li>点击<strong>【结束回合】</strong>时将手牌补充至 <strong>4 张</strong>，随后切换至下一位玩家；牌堆耗尽时会将废牌区与桌面已翻开广播牌重洗。</li>
+              <li><strong>突发事件</strong>：由主持人手动预约，在下一轮轮首触发并持续 1 整轮的宇宙突发事件（如产能翻倍、全牌+1费、全员+1能量/摸1牌等）。</li>
             </ul>
           </section>
 
@@ -667,7 +757,8 @@ export function RulesModal({ open, onClose }) {
               <li>只能指定距离自己母星范围（1 / 2 / ∞）内的未清除星系。</li>
               <li>母星正好为目标星系且无【监听基地】的玩家，若<strong>手中有广播牌则必须强制回应</strong>（无广播牌时可自由选择【空牌回应】或【不回应】）；其余范围内玩家可自由【不回应】（不公屏播报）。</li>
               <li>无人回应：广播牌暗置进废牌区，发布者 <strong>+1 能量</strong>。</li>
-              <li>有人回应（多人则发布者选 1 人）同时亮牌：双合作各 +3；一合作一伪装，伪装 +5 / 合作 0；双伪装各 0。</li>
+              <li>有人回应（多人则发布者选 1 人）同时亮牌：双合作各 +3；一合作一伪装，伪装 +6 / 合作 0；双伪装各 0。面前明置的伪装广播牌达到 3 张时，向全宇宙公布其模糊坐标（中央/外环/边缘）。</li>
+              <li><strong>不要回答！（3费，∞范围）</strong>：无人回应时其他所有玩家 +1 能量、自己 -1 能量（无能量则随机弃 1 张手牌）；有人回应则结算时公布回应者的模糊坐标（中央/外环/边缘）。</li>
             </ul>
           </section>
 
@@ -678,8 +769,9 @@ export function RulesModal({ open, onClose }) {
               <li><strong>热核打击（4费，1级）</strong>：未防御则淘汰；若被防御，随机摧毁目标 1 座建筑。</li>
               <li><strong>光粒打击（6费，2级）</strong>：无论是否防御均毁灭目标恒星；无 2 级以上防御则淘汰。</li>
               <li><strong>湮灭打击（8费，3级）</strong>：无论是否防御均毁灭目标恒星及全部建造牌；无量子幽灵则淘汰。</li>
-              <li><strong>降维打击（10费，∞级）</strong>：彻底清除目标星系，无法防御直接淘汰。</li>
-              <li><strong>科技锁死（4费，∞级）</strong>：<strong>立即生效</strong>，不淘汰玩家，令目标弃掉手中与面前所有建设牌。</li>
+              <li><strong>降维打击（10费，∞级）</strong>：彻底清除目标星系，无法防御直接淘汰（低光速黑洞除外）。</li>
+              <li><strong>科技锁死（6费，∞级）</strong>：<strong>立即生效</strong>，目标接下来 2 回合所有建设造物失效（面壁者计划除外），且无法打出建设牌。</li>
+              <li><strong>水滴突袭（2费，2级，速度2）</strong>：快速抵达并按优先级摧毁 1 座建筑（防御类优先），无建筑则随机摧毁 1 张建造手牌，不能淘汰玩家。</li>
               <li>淘汰玩家时，攻击者获得 <strong>剩余存活玩家数 × 3</strong> 能量。</li>
             </ul>
           </section>
@@ -690,6 +782,8 @@ export function RulesModal({ open, onClose }) {
               <li>点击任意玩家（含自己）面前的建筑标签，可随时查看详细效果与是否依赖恒星。</li>
               <li>恒星被毁后文明仍可存活，但依赖恒星的建筑（太阳能阵列、戴森球）停止产电；聚变反应堆、反物质引擎不依赖恒星。</li>
               <li><strong>掩体星环</strong>防 ≤2 级打击，<strong>量子幽灵</strong>防 ≤3 级打击（均为永久建筑，除非被摧毁/拆除）。</li>
+              <li><strong>执剑人（5费）</strong>、<strong>面壁者计划（4费）</strong>、<strong>低光速黑洞（7费）</strong>：提供坐标反制、科技锁死减免与暗置建造、黑域免疫（每回合消耗 1 能量维持）等特殊策略。</li>
+              <li><strong>策略牌（给岁月以文明，1费）</strong>：复苏任意被毁灭（未被降维）的恒星，复苏星系内每位玩家造物上限锁定为 2。</li>
               <li><strong>威慑平衡</strong>：仅剩 2 名存活玩家且发生打击宣告时，被打击方可亮牌反击，攻方可选择妥协达成共同胜利。</li>
             </ul>
           </section>

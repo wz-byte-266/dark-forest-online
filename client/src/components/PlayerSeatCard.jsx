@@ -49,6 +49,22 @@ export default function PlayerSeatCard({
         )}
       </div>
 
+      {/* 特殊状态标签 */}
+      {(player.techLockTurns > 0 || player.blackDomainActive) && (
+        <div className="flex flex-wrap gap-1">
+          {player.techLockTurns > 0 && (
+            <span className="rounded bg-rose-950/80 border border-rose-500/40 px-1 py-0.5 text-[9px] text-rose-300 leading-none">
+              🔒锁死{player.techLockTurns}回合
+            </span>
+          )}
+          {player.blackDomainActive && (
+            <span className="rounded bg-violet-950/80 border border-violet-500/40 px-1 py-0.5 text-[9px] text-violet-300 leading-none">
+              🕳️黑域
+            </span>
+          )}
+        </div>
+      )}
+
       {/* 面前建设牌缩略标签（点击查看详情） */}
       {player.buildings && player.buildings.length > 0 && (
         <div className="flex flex-wrap gap-1">
@@ -58,9 +74,13 @@ export default function PlayerSeatCard({
               type="button"
               onClick={() => onInspectBuilding && onInspectBuilding(b, player.nickname)}
               title="点击查看建筑详情"
-              className="rounded bg-emerald-950/70 border border-emerald-500/30 px-1 py-0.5 text-[9px] text-emerald-300 leading-none hover:bg-emerald-900/80 hover:border-emerald-400 cursor-pointer"
+              className={`rounded border px-1 py-0.5 text-[9px] leading-none cursor-pointer ${
+                b.hidden
+                  ? 'bg-purple-950/70 border-purple-500/40 text-purple-300 hover:bg-purple-900/80'
+                  : 'bg-emerald-950/70 border-emerald-500/30 text-emerald-300 hover:bg-emerald-900/80 hover:border-emerald-400'
+              }`}
             >
-              {b.name}
+              {b.name}{b.hidden && b.cost !== '?' ? '(暗)' : ''}
             </button>
           ))}
         </div>
