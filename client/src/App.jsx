@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Eye, Sparkles, BookOpen } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Eye, Sparkles, BookOpen, WifiOff } from 'lucide-react';
 import { socket, getSessionId, migrateSessionId } from './socket';
 import JoinScreen from './components/JoinScreen';
 import StarMapSVG from './components/StarMapSVG';
@@ -22,6 +22,8 @@ import {
 
 export default function App() {
   const [gameState, setGameState] = useState(null);
+  const [chatMessages, setChatMessages] = useState([]);
+  const [isConnected, setIsConnected] = useState(socket.connected);
   const [joinError, setJoinError] = useState('');
   const [pendingApproval, setPendingApproval] = useState(false);
   const [toast, setToast] = useState('');
@@ -31,6 +33,8 @@ export default function App() {
   const [showHostConsole, setShowHostConsole] = useState(false);
   const [showRules, setShowRules] = useState(false);
   const [inspectedBuilding, setInspectedBuilding] = useState(null);
+  const joinedCredsRef = useRef(null);
+  const wasDisconnectedRef = useRef(false);
 
   const showToast = (msg) => {
     setToast(msg);
@@ -41,20 +45,98 @@ export default function App() {
     const onState = (state) => {
       setPendingApproval(false);
       setGameState(state);
+      if (Array.isArray(state?.chatMessages)) {
+        setChatMessages(state.chatMessages);
+      }
+    };
+    const onChatHistory = (history) => {
+      if (Array.isArray(history)) {
+        setChatMessages(history.slice(-200));
+      }
+    };
+    const onChatAppend = (incoming) => {
+      const items = Array.isArray(incoming) ? incoming : [incoming];
+      if (items.length === 0) return;
+      setChatMessages((prev) => {
+        const seen = new Set(prev.map((m) => m.id));
+        const next = [...prev];
+        for (const item of items) {
+          if (item && !seen.has(item.id)) {
+            seen.add(item.id);
+            next.push(item);
+          }
+        }
+        return next.length > 200 ? next.slice(-200) : next;
+      });
     };
     const onApprovalResult = (res) => {
       setPendingApproval(false);
       if (!res?.approved) {
+        joinedCredsRef.current = null;
         setJoinError(res?.reason || '入房申请被拒绝');
       } else if (res?.forcedSpectator) {
         showToast('对局已开始或已满员，已自动以观众身份进入');
       }
     };
+    const onConnect = () => {
+      setIsConnected(true);
+      const creds = joinedCredsRef.current;
+      if (wasDisconnectedRef.current && creds) {
+        wasDisconnectedRef.current = false;
+        socket.emit(
+          'join_room',
+          {
+            ...creds,
+            sessionId: getSessionId(creds.roomId, creds.nickname, creds.role),
+          },
+          (res) => {
+            if (res?.error) {
+              showToast(`重连同步失败: ${res.error}`);
+            } else if (res?.ok && !res?.pendingApproval) {
+              showToast('已恢复连接并同步最新战局');
+            }
+          }
+        );
+      }
+    };
+    const onDisconnect = () => {
+      setIsConnected(false);
+      wasDisconnectedRef.current = true;
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== 'visible' || !joinedCredsRef.current) return;
+      if (!socket.connected) {
+        wasDisconnectedRef.current = true;
+        socket.connect();
+      } else {
+        socket.emit('sync_state', (res) => {
+          if (res?.error) {
+            const creds = joinedCredsRef.current;
+            if (!creds) return;
+            socket.emit('join_room', {
+              ...creds,
+              sessionId: getSessionId(creds.roomId, creds.nickname, creds.role),
+            });
+          }
+        });
+      }
+    };
+
     socket.on('state_update', onState);
+    socket.on('chat_history', onChatHistory);
+    socket.on('chat_append', onChatAppend);
     socket.on('approval_result', onApprovalResult);
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       socket.off('state_update', onState);
+      socket.off('chat_history', onChatHistory);
+      socket.off('chat_append', onChatAppend);
       socket.off('approval_result', onApprovalResult);
+      socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, []);
 
@@ -73,10 +155,13 @@ export default function App() {
         (res) => {
           if (res?.error) {
             setJoinError(res.error);
-          } else if (res?.pendingApproval) {
-            setPendingApproval(true);
-          } else if (res?.forcedSpectator) {
-            showToast('对局已开始或已满员，已自动以观众身份进入');
+          } else {
+            joinedCredsRef.current = { roomId, nickname, role, password };
+            if (res?.pendingApproval) {
+              setPendingApproval(true);
+            } else if (res?.forcedSpectator) {
+              showToast('对局已开始或已满员，已自动以观众身份进入');
+            }
           }
           resolve(res);
         }
@@ -99,6 +184,7 @@ export default function App() {
         error={joinError}
         pendingApproval={pendingApproval}
         onCancelApproval={() => {
+          joinedCredsRef.current = null;
           socket.emit('cancel_join_request');
           setPendingApproval(false);
         }}
@@ -312,6 +398,9 @@ export default function App() {
                   showToast(res.error);
                 } else {
                   migrateSessionId(gameState.roomId, oldName, newNickname, 'player');
+                  if (joinedCredsRef.current) {
+                    joinedCredsRef.current = { ...joinedCredsRef.current, nickname: newNickname };
+                  }
                 }
               });
             }}
@@ -340,14 +429,22 @@ export default function App() {
       </div>
 
       {/* 系统公告弹幕层（不阻挡点击） */}
-      <DanmakuLayer messages={gameState.chatMessages || []} />
+      <DanmakuLayer messages={chatMessages} />
 
       {/* 悬浮公共聊天抽屉（桌面端与移动端竖屏通用，可折叠/拖动/缩放） */}
       <ChatDrawer
-        messages={gameState.chatMessages || []}
+        messages={chatMessages}
         isHost={isHost}
         onSendMessage={(payload) => emitAction('chat_message', payload)}
       />
+
+      {/* 断线重连提示 */}
+      {!isConnected && (
+        <div className="fixed top-2 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-950/95 px-3 py-1 text-xs font-semibold text-amber-200 shadow-lg">
+          <WifiOff className="h-3.5 w-3.5 animate-pulse" />
+          <span>网络重连中...</span>
+        </div>
+      )}
 
       {/* Toast 提示 */}
       {toast && (

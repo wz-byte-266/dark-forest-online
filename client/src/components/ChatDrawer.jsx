@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { MessageSquare, Send, ChevronRight, Smile, GripHorizontal, Megaphone } from 'lucide-react';
 import { EMOJIS } from '../data/emojis';
 
-export default function ChatDrawer({ messages, isHost, onSendMessage, inline = false }) {
+function ChatDrawer({ messages, isHost, onSendMessage, inline = false }) {
   const [open, setOpen] = useState(true);
   const [text, setText] = useState('');
   const [asDanmaku, setAsDanmaku] = useState(false);
@@ -86,7 +86,7 @@ export default function ChatDrawer({ messages, isHost, onSendMessage, inline = f
   useEffect(() => {
     if (open) {
       setLastSeenCount(messages.length);
-      endRef.current?.scrollIntoView({ behavior: 'smooth' });
+      endRef.current?.scrollIntoView({ behavior: 'auto' });
     }
   }, [messages.length, open]);
 
@@ -140,8 +140,8 @@ export default function ChatDrawer({ messages, isHost, onSendMessage, inline = f
       }
       className={
         inline
-          ? 'relative flex h-full w-full flex-col rounded-xl border border-cyan-500/30 bg-slate-950/85 backdrop-blur-md shadow-lg overflow-hidden'
-          : 'fixed z-30 flex flex-col rounded-2xl border border-slate-700/80 bg-slate-950/90 backdrop-blur-md shadow-2xl'
+          ? 'relative flex h-full w-full flex-col rounded-xl border border-cyan-500/30 bg-slate-950/95 shadow-lg overflow-hidden'
+          : 'fixed z-30 flex flex-col rounded-2xl border border-slate-700/80 bg-slate-950/95 shadow-2xl'
       }
     >
       {/* 标题栏（悬浮模式可拖动，内嵌模式固定） */}
@@ -344,3 +344,5 @@ export default function ChatDrawer({ messages, isHost, onSendMessage, inline = f
     </div>
   );
 }
+
+export default memo(ChatDrawer);

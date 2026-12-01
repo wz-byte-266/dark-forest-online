@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { ZoomIn, ZoomOut, RotateCcw, StickyNote, Eraser } from 'lucide-react';
 
 const STAR_NODES = {
@@ -55,7 +55,7 @@ function getStarsWithinRangeClient(originStar, range, clearedSet) {
   return result;
 }
 
-export default function StarMapSVG({
+function StarMapSVG({
   gameState,
   selfPlayer,
   showSecretStar,
@@ -566,3 +566,5 @@ export default function StarMapSVG({
     </div>
   );
 }
+
+export default memo(StarMapSVG);

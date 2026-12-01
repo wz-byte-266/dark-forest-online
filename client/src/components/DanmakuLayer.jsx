@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 
 const TRACKS = [48, 82, 116, 150];
 
-export default function DanmakuLayer({ messages }) {
+function DanmakuLayer({ messages }) {
   const [items, setItems] = useState([]);
   const seenIdsRef = useRef(new Set());
   const initializedRef = useRef(false);
@@ -52,10 +52,10 @@ export default function DanmakuLayer({ messages }) {
           key={item.id}
           onAnimationEnd={() => removeItem(item.id)}
           style={{ top: `${item.top}px`, left: 0 }}
-          className={`animate-danmaku absolute whitespace-nowrap rounded-full border px-3.5 py-1 text-xs sm:text-sm font-bold shadow-lg backdrop-blur-sm ${
+          className={`animate-danmaku absolute whitespace-nowrap rounded-full border px-3.5 py-1 text-xs sm:text-sm font-bold shadow-lg ${
             item.type === 'alert'
-              ? 'border-amber-400/60 bg-rose-950/75 text-amber-200 shadow-rose-950/40'
-              : 'border-cyan-400/40 bg-slate-900/75 text-cyan-200 shadow-slate-950/40'
+              ? 'border-amber-400/60 bg-rose-950/90 text-amber-200 shadow-rose-950/40'
+              : 'border-cyan-400/40 bg-slate-900/90 text-cyan-200 shadow-slate-950/40'
           }`}
         >
           {item.text}
@@ -64,3 +64,5 @@ export default function DanmakuLayer({ messages }) {
     </div>
   );
 }
+
+export default memo(DanmakuLayer);

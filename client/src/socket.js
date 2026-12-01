@@ -4,6 +4,11 @@ import { io } from 'socket.io-client';
 export const socket = io({
   autoConnect: true,
   transports: ['websocket', 'polling'],
+  reconnection: true,
+  reconnectionAttempts: Infinity,
+  reconnectionDelay: 800,
+  reconnectionDelayMax: 4000,
+  timeout: 15000,
 });
 
 export function getSessionId(roomId = 'default', nickname = '', role = 'player') {

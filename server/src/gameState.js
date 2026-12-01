@@ -41,6 +41,7 @@ export function getOrCreateRoom(roomId = 'default') {
       requireApproval: true,
       pendingRequests: [], // [{ id, sessionId, nickname, role, socketId, requestedAt }]
       chatMessages: [], // [{ id, senderName, senderRole, text, type, timestamp }]
+      _unsentChats: [],
     });
   }
   return rooms.get(roomId);
@@ -60,7 +61,19 @@ export function addChatMessage(room, { senderName, senderRole, text = '', imageU
   if (room.chatMessages.length > 200) {
     room.chatMessages.shift();
   }
+  if (!room._unsentChats) room._unsentChats = [];
+  room._unsentChats.push(msg);
+  if (room._unsentChats.length > 200) {
+    room._unsentChats.shift();
+  }
   return msg;
+}
+
+export function flushUnsentChats(room) {
+  if (!room._unsentChats || room._unsentChats.length === 0) return [];
+  const batch = room._unsentChats;
+  room._unsentChats = [];
+  return batch;
 }
 
 export function findClientBySocket(room, socketId) {
@@ -2032,7 +2045,7 @@ export function gmEndGame(room) {
 /**
  * 核心安全过滤：严格按角色分发状态，绝不向非主持人泄露他人秘密坐标或手牌！
  */
-export function getClientView(room, client) {
+export function getClientView(room, client, { includeChat = false } = {}) {
   const isHost = client.role === 'host';
   const isEnded = room.status === 'ended';
   const currentPlayer = getCurrentPlayer(room);
@@ -2210,7 +2223,7 @@ export function getClientView(room, client) {
     pendingDeterrence: filteredDeterrence,
     pendingSwordholder: filteredSwordholder,
     winnerInfo: room.winnerInfo,
-    chatMessages: room.chatMessages,
+    ...(includeChat ? { chatMessages: room.chatMessages } : {}),
   };
 }
 

@@ -13,6 +13,7 @@ import {
   disconnectSocket,
   findClientBySocket,
   addChatMessage,
+  flushUnsentChats,
   startGame,
   resetGame,
   advanceTurn,
@@ -61,7 +62,17 @@ app.get('/api/map', (_req, res) => {
 // 如果前端已构建，由 Express 直接托管静态资源（方便单端口一键启动与局域网手机访问）
 const clientDistPath = path.resolve(__dirname, '../../client/dist');
 if (fs.existsSync(clientDistPath)) {
-  app.use(express.static(clientDistPath));
+  app.use(
+    express.static(clientDistPath, {
+      maxAge: '7d',
+      etag: true,
+      setHeaders(res, filePath) {
+        if (filePath.endsWith('index.html')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      },
+    })
+  );
   app.get('*', (_req, res) => {
     res.sendFile(path.join(clientDistPath, 'index.html'));
   });
@@ -73,11 +84,20 @@ const io = new Server(server, {
     origin: '*',
     methods: ['GET', 'POST'],
   },
+  pingInterval: 15000,
+  pingTimeout: 20000,
+  perMessageDeflate: {
+    threshold: 1024,
+  },
 });
 
 const socketToRoom = new Map();
 
 function broadcastRoomState(room) {
+  const unsentChats = flushUnsentChats(room);
+  if (unsentChats.length > 0) {
+    io.to(room.roomId).emit('chat_append', unsentChats);
+  }
   if (room.host && room.host.connected && room.host.socketId) {
     io.to(room.host.socketId).emit(
       'state_update',
@@ -141,6 +161,7 @@ io.on('connection', (socket) => {
     }
 
     broadcastRoomState(room);
+    socket.emit('chat_history', room.chatMessages);
     if (cb) {
       cb({
         ok: true,
@@ -149,6 +170,20 @@ io.on('connection', (socket) => {
         reconnected: res.reconnected,
       });
     }
+  });
+
+  socket.on('sync_state', (cb) => {
+    const roomId = socketToRoom.get(socket.id);
+    if (!roomId) return cb && cb({ error: '未加入房间' });
+    const room = getOrCreateRoom(roomId);
+    const client = findClientBySocket(room, socket.id);
+    if (!client) return cb && cb({ error: '连接已失效' });
+    socket.emit(
+      'state_update',
+      getClientView(room, { role: client.role, id: client.entity.id, nickname: client.entity.nickname })
+    );
+    socket.emit('chat_history', room.chatMessages);
+    if (cb) cb({ ok: true });
   });
 
   socket.on('cancel_join_request', () => {
@@ -187,14 +222,15 @@ io.on('connection', (socket) => {
     }
 
     const isHostDanmaku = client.role === 'host' && Boolean(asDanmaku) && Boolean(cleanText);
-    addChatMessage(room, {
+    const msg = addChatMessage(room, {
       senderName: client.entity.nickname,
       senderRole: client.role,
       text: isHostDanmaku ? `📢 [主持人] ${client.entity.nickname}: ${cleanText}` : cleanText,
       imageUrl: safeImage,
       type: isHostDanmaku ? 'alert' : 'chat',
     });
-    broadcastRoomState(room);
+    flushUnsentChats(room);
+    io.to(cleanRoomId).emit('chat_append', [msg]);
     if (cb) cb({ ok: true });
   });
 
