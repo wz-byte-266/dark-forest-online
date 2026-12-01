@@ -1205,6 +1205,24 @@ export function playCard(room, playerId, cardId, targetStar = null) {
     }
   }
 
+  // 光速飞船：必须存在无人占用且未毁灭/未清除的空星系
+  const getAvailableLightspeedStars = () => {
+    const occupiedStars = new Set(
+      room.players.filter((p) => p.alive && p.starId).map((p) => p.starId)
+    );
+    return [1, 2, 3, 4, 5, 6, 7, 8, 9].filter(
+      (s) =>
+        s !== current.starId &&
+        !occupiedStars.has(s) &&
+        !room.clearedStars.includes(s) &&
+        !room.destroyedStars.includes(s)
+    );
+  };
+
+  if (card.templateId === 'bld_lightspeed' && getAvailableLightspeedStars().length === 0) {
+    return { error: '当前没有无人占用且未毁灭/未清除的空星系，无法使用光速飞船' };
+  }
+
   // 扣除能量与手牌（回合结束时统一补至 4 张）
   current.energy -= effectiveCost;
   current.hand.splice(cardIdx, 1);
@@ -1301,10 +1319,8 @@ export function playCard(room, playerId, cardId, targetStar = null) {
   // 3. 建设牌处理
   if (card.category === 'building') {
     if (card.templateId === 'bld_lightspeed') {
-      // 光速飞船：立即跃迁至随机其他未清除星系，不带能量和建造牌，限1次
-      const availableStars = [1, 2, 3, 4, 5, 6, 7, 8, 9].filter(
-        (s) => s !== current.starId && !room.clearedStars.includes(s)
-      );
+      // 光速飞船：立即跃迁至随机其他无人占用且未毁灭/未清除的星系，不带能量和建造牌，限1次
+      const availableStars = getAvailableLightspeedStars();
       if (availableStars.length > 0) {
         const newStar =
           availableStars[Math.floor(Math.random() * availableStars.length)];
