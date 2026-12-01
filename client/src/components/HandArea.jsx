@@ -26,6 +26,12 @@ const CATEGORY_STYLE = {
     badge: 'bg-amber-500/20 text-amber-300',
     label: '策略',
   },
+  basic: {
+    border: 'border-violet-500/60',
+    bg: 'from-violet-950/90 to-slate-900',
+    badge: 'bg-violet-500/20 text-violet-300',
+    label: '基础',
+  },
 };
 
 export default function HandArea({
@@ -385,6 +391,8 @@ export default function HandArea({
                       ? `等级: ${card.levelValue >= 999 ? '∞' : card.levelValue}`
                       : card.category === 'strategy'
                       ? '策略'
+                      : card.category === 'basic'
+                      ? '基础'
                       : '设施'}
                   </div>
 

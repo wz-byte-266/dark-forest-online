@@ -600,6 +600,10 @@ export function HostConsoleModal({
                                 ? 'border-sky-500/40 bg-sky-950/50 text-sky-200'
                                 : c.category === 'strike'
                                 ? 'border-rose-500/40 bg-rose-950/50 text-rose-200'
+                                : c.category === 'strategy'
+                                ? 'border-amber-500/40 bg-amber-950/50 text-amber-200'
+                                : c.category === 'basic'
+                                ? 'border-violet-500/40 bg-violet-950/50 text-violet-200'
                                 : 'border-emerald-500/40 bg-emerald-950/50 text-emerald-200'
                             }`}
                           >

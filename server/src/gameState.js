@@ -1146,6 +1146,9 @@ export function playCard(room, playerId, cardId, targetStar = null) {
   if (hasActiveBlackDomain(current) && (card.category === 'strike' || card.category === 'broadcast')) {
     return { error: '处于【低光速黑洞】生效期间，无法打出打击牌或广播牌' };
   }
+  if (card.category === 'basic' && (card.gainEnergy || 0) > 0 && hasActiveBlackDomain(current)) {
+    return { error: '处于【低光速黑洞】生效期间，无法打出获取能量的基础牌' };
+  }
   if (card.category === 'building' && (current.techLockTurns || 0) > 0) {
     return { error: `你正处于【科技锁死】状态（剩余 ${current.techLockTurns} 回合），无法打出建设牌` };
   }
@@ -1402,6 +1405,27 @@ export function playCard(room, playerId, cardId, targetStar = null) {
       });
       return { ok: true };
     }
+    return { ok: true };
+  }
+
+  // 5. 特殊基础牌处理
+  if (card.category === 'basic') {
+    room.discardPile.push(card);
+    const effects = [];
+    if (card.gainEnergy) {
+      current.energy += card.gainEnergy;
+      effects.push(`能量 +${card.gainEnergy}`);
+    }
+    if (card.drawCount) {
+      const drawn = drawCards(room, current, card.drawCount);
+      effects.push(`抽取 ${drawn.length} 张手牌`);
+    }
+    addChatMessage(room, {
+      senderName: '系统',
+      senderRole: 'system',
+      text: `✨ 【${current.nickname}】打出了基础牌【${card.name}】（${effects.join('，')}）。`,
+      type: 'system',
+    });
     return { ok: true };
   }
 

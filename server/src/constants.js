@@ -27,7 +27,7 @@ export const STAR_METADATA = {
   9: { id: 9, name: '9号星系', tag: '边缘星系', x: 880, y: 340 },
 };
 
-// 完整 72 张手牌模板定义
+// 完整手牌模板定义（共 101 张）
 export const CARD_TEMPLATES = [
   // 1. 广播牌（28张）
   {
@@ -281,6 +281,54 @@ export const CARD_TEMPLATES = [
     cost: 1,
     count: 2,
     description: '指定任意1个恒星已毁灭（未被降维清除）的星系使其恒星复苏；但复苏后的星系内每位玩家最多只能拥有2个造物（已有≥2个时保留现状但无法新建）。',
+  },
+
+  // 5. 特殊基础牌（16张）
+  {
+    templateId: 'bas_energy_1',
+    name: '能量采集',
+    category: 'basic',
+    cost: 0,
+    gainEnergy: 1,
+    count: 5,
+    description: '基础补给：立即获得 +1 能量（低光速黑洞生效期间不可打出）。',
+  },
+  {
+    templateId: 'bas_energy_2',
+    name: '聚变爆发',
+    category: 'basic',
+    cost: 0,
+    gainEnergy: 2,
+    count: 3,
+    description: '基础补给：立即获得 +2 能量（低光速黑洞生效期间不可打出）。',
+  },
+  {
+    templateId: 'bas_draw_1',
+    name: '应急补给',
+    category: 'basic',
+    cost: 0,
+    drawCount: 1,
+    count: 4,
+    description: '基础调度：立即从牌库抽取 1 张手牌。',
+  },
+  {
+    templateId: 'bas_draw_2',
+    name: '技术迭代',
+    category: 'basic',
+    cost: 0,
+    drawCount: 2,
+    count: 2,
+    description: '基础调度：立即从牌库抽取 2 张手牌。',
+  },
+  {
+    templateId: 'bas_energy_draw',
+    name: '能量回收',
+    category: 'basic',
+    cost: 0,
+    gainEnergy: 1,
+    drawCount: 1,
+    count: 2,
+    description: '基础补给：立即获得 +1 能量并从牌库抽取 1 张手牌（低光速黑洞生效期间不可打出）。',
   },
 ];
 
