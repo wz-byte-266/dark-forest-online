@@ -8,7 +8,9 @@ export function BroadcastResponseModal({ gameState, selfPlayer, onRespond }) {
   if (!pb.isEligibleSelf || pb.selfAnswered) return null;
 
   const mustRespond = pb.mustRespondSelf;
-  const broadcastCards = (selfPlayer.hand || []).filter((c) => c.category === 'broadcast');
+  const broadcastCards = (selfPlayer.hand || []).filter(
+    (c) => c.category === 'broadcast' && c.templateId !== 'bc_no_answer'
+  );
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
@@ -106,12 +108,20 @@ export function BroadcastSelectModal({ gameState, selfPlayer, onSelect }) {
 }
 
 export function DeterrenceModal({ gameState, selfPlayer, onRespond }) {
+  const [selectedCardId, setSelectedCardId] = useState(null);
+  const [selectedStar, setSelectedStar] = useState(null);
   const pd = gameState.pendingDeterrence;
   if (!pd || !selfPlayer) return null;
 
   if (gameState.phase === 'deterrence_defender' && pd.defenderId === selfPlayer.id) {
+    const clearedSet = new Set(gameState.clearedStars || []);
+    const getEffCost = (c) => {
+      let cost = Number(c.cost || 0);
+      if (gameState.currentEvent?.id === 'cost_plus_one') cost += 1;
+      return cost;
+    };
     const strikeCards = (selfPlayer.hand || []).filter(
-      (c) => c.category === 'strike' && selfPlayer.energy >= c.cost
+      (c) => c.category === 'strike' && selfPlayer.energy >= getEffCost(c)
     );
     return (
       <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
@@ -121,34 +131,91 @@ export function DeterrenceModal({ gameState, selfPlayer, onRespond }) {
             <h3 className="text-base font-bold">触发【威慑平衡】！</h3>
           </div>
           <p className="text-xs text-slate-300 mb-3">
-            场上仅剩 2 名玩家！<strong>{pd.attackerName}</strong> 对 {pd.targetStar} 号星系宣告发动【{pd.strikeCardName}】。你可以秘密选择 1 张打击牌宣告反击（不亮牌、不公开卡牌与目标）：
+            场上仅剩 2 名玩家！<strong>{pd.attackerName}</strong> 对 {pd.targetStar} 号星系宣告发动【{pd.strikeCardName}】。你可以秘密选择 1 张打击牌与猜测的目标星系进行反击（卡牌与目标均保密）：
           </p>
-          <div className="space-y-2 max-h-44 overflow-y-auto mb-4">
-            {strikeCards.length === 0 ? (
-              <div className="text-xs text-slate-400 text-center py-2">
-                手中没有能量足够发动的打击牌
-              </div>
-            ) : (
-              strikeCards.map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => onRespond({ action: 'counter', cardId: c.id })}
-                  className="flex w-full items-center justify-between rounded-xl border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-xs hover:bg-rose-900/50 cursor-pointer"
-                >
-                  <span className="font-bold text-slate-100">{c.name} (消耗 {c.cost}⚡)</span>
-                  <span className="rounded bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white">
-                    秘密反击
-                  </span>
-                </button>
-              ))
-            )}
+
+          <div className="mb-3">
+            <div className="text-[11px] font-semibold text-slate-300 mb-1.5">1. 选择反击打击牌：</div>
+            <div className="space-y-1.5 max-h-32 overflow-y-auto">
+              {strikeCards.length === 0 ? (
+                <div className="text-xs text-slate-400 text-center py-2">
+                  手中没有能量足够发动的打击牌
+                </div>
+              ) : (
+                strikeCards.map((c) => {
+                  const active = selectedCardId === c.id;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setSelectedCardId(c.id)}
+                      className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-xs cursor-pointer ${
+                        active
+                          ? 'border-rose-400 bg-rose-600/30 ring-1 ring-rose-400'
+                          : 'border-rose-500/40 bg-rose-950/40 hover:bg-rose-900/50'
+                      }`}
+                    >
+                      <span className="font-bold text-slate-100">{c.name} (消耗 {getEffCost(c)}⚡)</span>
+                      <span className="text-[11px] text-rose-300">{active ? '✓ 已选' : '选择'}</span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
           </div>
-          <div className="flex justify-end">
+
+          <div className="mb-4">
+            <div className="text-[11px] font-semibold text-slate-300 mb-1.5">2. 秘密指定目标星系：</div>
+            <div className="grid grid-cols-5 gap-1.5">
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((star) => {
+                const isCleared = clearedSet.has(star);
+                const active = selectedStar === star;
+                return (
+                  <button
+                    key={star}
+                    type="button"
+                    disabled={isCleared}
+                    onClick={() => setSelectedStar(star)}
+                    className={`rounded-lg border py-1.5 text-xs font-bold transition ${
+                      isCleared
+                        ? 'border-slate-800 bg-slate-950 text-slate-600 cursor-not-allowed'
+                        : active
+                        ? 'border-amber-400 bg-amber-500/30 text-amber-200 ring-1 ring-amber-400 cursor-pointer'
+                        : 'border-slate-700 bg-slate-800 text-slate-200 hover:border-amber-500/50 cursor-pointer'
+                    }`}
+                  >
+                    {star}号
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2">
             <button
-              onClick={() => onRespond({ action: 'decline' })}
+              type="button"
+              onClick={() => {
+                setSelectedCardId(null);
+                setSelectedStar(null);
+                onRespond({ action: 'decline' });
+              }}
               className="rounded-xl bg-slate-700 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-600 cursor-pointer"
             >
               放弃反击
+            </button>
+            <button
+              type="button"
+              disabled={!selectedCardId || !selectedStar}
+              onClick={() => {
+                const cid = selectedCardId;
+                const st = selectedStar;
+                setSelectedCardId(null);
+                setSelectedStar(null);
+                onRespond({ action: 'counter', cardId: cid, targetStar: st });
+              }}
+              className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-500 disabled:opacity-40 cursor-pointer"
+            >
+              确认秘密反击
             </button>
           </div>
         </div>
@@ -717,7 +784,64 @@ export function BuildingDetailModal({ building, ownerName, onClose }) {
   );
 }
 
+const CARD_COMPENDIUM = [
+  {
+    title: '广播牌（共 30 张）',
+    color: 'text-sky-300',
+    border: 'border-sky-500/30 bg-sky-950/20',
+    cards: [
+      { name: '恒星广播（合作）', count: 9, cost: '0⚡', tag: '范围 1', desc: '双合作各+3能量；被伪装0能量；无人回应+1能量。' },
+      { name: '恒星广播（伪装）', count: 5, cost: '0⚡', tag: '范围 1', desc: '背刺合作方独得+6能量；双伪装各0能量；无人回应+1能量；面前伪装达3张公布模糊坐标。' },
+      { name: '宇宙广播（合作）', count: 6, cost: '1⚡', tag: '范围 2', desc: '合作广播，结算规则同恒星广播。' },
+      { name: '宇宙广播（伪装）', count: 4, cost: '1⚡', tag: '范围 2', desc: '伪装广播，结算规则同恒星广播。' },
+      { name: '超距广播（合作）', count: 2, cost: '2⚡', tag: '范围 ∞', desc: '全图合作广播，结算规则同恒星广播。' },
+      { name: '超距广播（伪装）', count: 2, cost: '2⚡', tag: '范围 ∞', desc: '全图伪装广播，结算规则同恒星广播。' },
+      { name: '不要回答！', count: 2, cost: '3⚡', tag: '范围 ∞ · 仅主动', desc: '不能用于回应广播。无人回应则其他存活非黑洞玩家+1能量、自己-1能量（无能量随机弃1牌）；有人回应则公布回应者模糊坐标（中央/外环/边缘）。' },
+    ],
+  },
+  {
+    title: '打击牌（共 20 张）',
+    color: 'text-rose-300',
+    border: 'border-rose-500/30 bg-rose-950/20',
+    cards: [
+      { name: '热核打击', count: 4, cost: '4⚡', tag: '1级', desc: '未防御则淘汰目标；若被防御，随机摧毁目标1座建筑。' },
+      { name: '光粒打击', count: 4, cost: '6⚡', tag: '2级', desc: '无论是否防御均毁灭目标恒星；可被掩体星环/量子幽灵防御。' },
+      { name: '湮灭打击', count: 3, cost: '8⚡', tag: '3级', desc: '无论是否防御均毁灭目标恒星及所有建造牌；仅量子幽灵可防御。' },
+      { name: '降维打击', count: 3, cost: '10⚡', tag: '∞级', desc: '彻底清除目标星系，无法防御（低光速黑洞除外）。' },
+      { name: '科技锁死', count: 3, cost: '6⚡', tag: '∞级 · 瞬发', desc: '立即生效，目标接下来3回合所有已打出建设造物失效（面壁者计划除外），且无法打出建设牌。' },
+      { name: '水滴突袭', count: 3, cost: '2⚡', tag: '2级 · 速度2', desc: '飞行轮次减半，优先摧毁1座建筑（防御类优先）；无建筑则随机摧毁1张建造手牌；均无则失效，不淘汰玩家。' },
+    ],
+  },
+  {
+    title: '建设牌（共 33 张）',
+    color: 'text-emerald-300',
+    border: 'border-emerald-500/30 bg-emerald-950/20',
+    cards: [
+      { name: '太阳能阵列', count: 5, cost: '2⚡', tag: '依赖恒星', desc: '每回合开始能量 +1。' },
+      { name: '聚变反应堆', count: 4, cost: '3⚡', tag: '不依赖恒星', desc: '每回合开始能量 +1。' },
+      { name: '反物质引擎', count: 3, cost: '6⚡', tag: '不依赖恒星', desc: '每回合开始能量 +2。' },
+      { name: '戴森球', count: 3, cost: '6⚡', tag: '依赖恒星 · 限1', desc: '每回合开始能量 +3（每个星系限建1个）。' },
+      { name: '掩体星环', count: 5, cost: '6⚡', tag: '不依赖恒星', desc: '可在2级及以下打击（热核打击、光粒打击）中幸存。' },
+      { name: '量子幽灵', count: 3, cost: '8⚡', tag: '不依赖恒星', desc: '可在3级及以下打击（含湮灭打击）中幸存。' },
+      { name: '光速飞船', count: 2, cost: '10⚡', tag: '一次性', desc: '立即跃迁至随机其他未清除星系，清空所有能量与建造牌。' },
+      { name: '监听基地', count: 2, cost: '2⚡', tag: '不依赖恒星', desc: '所在星系被广播直接指定时，可免除强制回应，自由保持静默。' },
+      { name: '执剑人', count: 2, cost: '5⚡', tag: '不依赖恒星 · 1次', desc: '受到非降维打击结算时触发并废弃（被淘汰也生效）：公开攻击者真实坐标；同时被多人攻击时任选1位公布。' },
+      { name: '面壁者计划', count: 2, cost: '4⚡', tag: '不依赖恒星', desc: '永久使科技锁死回合-1（可叠加）；下1张建设牌背面暗置，直到被毁灭。' },
+      { name: '低光速黑洞', count: 2, cost: '7⚡', tag: '不依赖恒星', desc: '免疫所有打击且不收/回广播；下回合起禁打打击/广播、不产电、每回合初支付1能量维持（耗尽死亡）；拆除当回合禁其他行动，下回合初解除。' },
+    ],
+  },
+  {
+    title: '策略牌（共 2 张）',
+    color: 'text-amber-300',
+    border: 'border-amber-500/30 bg-amber-950/20',
+    cards: [
+      { name: '给岁月以文明', count: 2, cost: '1⚡', tag: '策略', desc: '复苏任意1个恒星已毁灭（未被降维清除）的星系；复苏星系内每位玩家造物上限锁定为2。' },
+    ],
+  },
+];
+
 export function RulesModal({ open, onClose }) {
+  const [tab, setTab] = useState('rules');
   if (!open) return null;
   return (
     <div
@@ -729,16 +853,73 @@ export function RulesModal({ open, onClose }) {
         className="flex max-h-[86vh] w-full max-w-2xl flex-col rounded-2xl border border-cyan-500/40 bg-slate-900 shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3">
-          <div className="flex items-center gap-2 text-cyan-300">
-            <BookOpen className="h-5 w-5" />
-            <h3 className="text-base font-bold">《代号：黑暗森林》规则说明</h3>
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 text-cyan-300">
+              <BookOpen className="h-5 w-5" />
+              <h3 className="text-base font-bold">《代号：黑暗森林》规则与图鉴</h3>
+            </div>
+            <div className="flex items-center rounded-lg bg-slate-950/80 p-0.5 border border-slate-800 text-xs">
+              <button
+                type="button"
+                onClick={() => setTab('rules')}
+                className={`rounded-md px-2.5 py-1 font-semibold transition cursor-pointer ${
+                  tab === 'rules' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                规则说明
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('cards')}
+                className={`rounded-md px-2.5 py-1 font-semibold transition cursor-pointer ${
+                  tab === 'cards' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                手牌图鉴 (85张)
+              </button>
+            </div>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-200 cursor-pointer">
             <X className="h-5 w-5" />
           </button>
         </div>
 
+        {tab === 'cards' ? (
+          <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs text-slate-300">
+            {CARD_COMPENDIUM.map((group) => (
+              <section key={group.title}>
+                <h4 className={`font-bold mb-2 ${group.color}`}>{group.title}</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {group.cards.map((c) => (
+                    <div key={c.name} className={`rounded-xl border p-2.5 ${group.border}`}>
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className="font-bold text-slate-100">{c.name}</span>
+                        <span className="text-[10px] text-slate-400 shrink-0">×{c.count}张</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 mb-1 text-[10px]">
+                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-semibold text-amber-300">
+                          {c.cost}
+                        </span>
+                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-300">
+                          {c.tag}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-300/90 leading-snug">{c.desc}</p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        ) : (
         <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs text-slate-300 leading-relaxed">
+          <section className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-3">
+            <h4 className="font-bold text-amber-300 mb-1">📋 更新日志</h4>
+            <p className="text-slate-200 leading-relaxed">
+              <strong>2026/12/01 更新：</strong>新增卡牌「不要回答！」、「水滴突袭」、「执剑人」、「面壁者计划」、「低光速黑洞」、「给岁月以文明」；优化「科技锁死」费用与效果；新增对多次广播背刺者的制衡；新增突发事件。
+            </p>
+          </section>
+
           <section>
             <h4 className="font-bold text-cyan-300 mb-1">一、开局与回合流程</h4>
             <ul className="list-disc pl-4 space-y-1">
@@ -758,7 +939,7 @@ export function RulesModal({ open, onClose }) {
               <li>母星正好为目标星系且无【监听基地】的玩家，若<strong>手中有广播牌则必须强制回应</strong>（无广播牌时可自由选择【空牌回应】或【不回应】）；其余范围内玩家可自由【不回应】（不公屏播报）。</li>
               <li>无人回应：广播牌暗置进废牌区，发布者 <strong>+1 能量</strong>。</li>
               <li>有人回应（多人则发布者选 1 人）同时亮牌：双合作各 +3；一合作一伪装，伪装 +6 / 合作 0；双伪装各 0。面前明置的伪装广播牌达到 3 张时，向全宇宙公布其模糊坐标（中央/外环/边缘）。</li>
-              <li><strong>不要回答！（3费，∞范围）</strong>：无人回应时其他所有玩家 +1 能量、自己 -1 能量（无能量则随机弃 1 张手牌）；有人回应则结算时公布回应者的模糊坐标（中央/外环/边缘）。</li>
+              <li><strong>不要回答！（3费，∞范围）</strong>：仅可主动打出（不可用于回应广播）；无人回应时其他所有玩家 +1 能量、自己 -1 能量（无能量则随机弃 1 张手牌）；有人回应则结算时公布回应者的模糊坐标（中央/外环/边缘）。</li>
             </ul>
           </section>
 
@@ -770,7 +951,7 @@ export function RulesModal({ open, onClose }) {
               <li><strong>光粒打击（6费，2级）</strong>：无论是否防御均毁灭目标恒星；无 2 级以上防御则淘汰。</li>
               <li><strong>湮灭打击（8费，3级）</strong>：无论是否防御均毁灭目标恒星及全部建造牌；无量子幽灵则淘汰。</li>
               <li><strong>降维打击（10费，∞级）</strong>：彻底清除目标星系，无法防御直接淘汰（低光速黑洞除外）。</li>
-              <li><strong>科技锁死（6费，∞级）</strong>：<strong>立即生效</strong>，目标接下来 2 回合所有建设造物失效（面壁者计划除外），且无法打出建设牌。</li>
+              <li><strong>科技锁死（6费，∞级）</strong>：<strong>立即生效</strong>，目标接下来 3 回合所有建设造物失效（面壁者计划除外），且无法打出建设牌。</li>
               <li><strong>水滴突袭（2费，2级，速度2）</strong>：快速抵达并按优先级摧毁 1 座建筑（防御类优先），无建筑则随机摧毁 1 张建造手牌，不能淘汰玩家。</li>
               <li>淘汰玩家时，攻击者获得 <strong>剩余存活玩家数 × 3</strong> 能量。</li>
             </ul>
@@ -788,6 +969,7 @@ export function RulesModal({ open, onClose }) {
             </ul>
           </section>
         </div>
+        )}
       </div>
     </div>
   );

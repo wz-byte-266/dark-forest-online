@@ -539,7 +539,7 @@ function applyTechLock(room, attackerName, cardName, targetStar, immediate = fal
         logParts.push(`🕳️ 【${v.nickname}】处于【低光速黑洞】中，免疫了【${cardName}】！`);
         continue;
       }
-      const duration = Math.max(0, 2 - (v.wallfacerStacks || 0));
+      const duration = Math.max(0, 3 - (v.wallfacerStacks || 0));
       if (duration === 0) {
         logParts.push(`🛡️ 【${v.nickname}】受【面壁者计划】永久减免，免疫了本次【${cardName}】！`);
       } else {
@@ -1203,7 +1203,7 @@ export function playCard(room, playerId, cardId, targetStar = null) {
     const tStar = Number(targetStar);
     const inRangeStars = getStarsWithinRange(tStar, card.rangeValue, room.clearedStars);
     const eligiblePlayers = room.players.filter(
-      (p) => p.alive && p.id !== current.id && inRangeStars.has(p.starId) && !hasActiveBlackDomain(p)
+      (p) => p.alive && p.id !== current.id && inRangeStars.has(p.starId) && !isImmuneInBlackDomain(p)
     );
     const mustRespondIds = eligiblePlayers
       .filter(
@@ -1269,6 +1269,7 @@ export function playCard(room, playerId, cardId, targetStar = null) {
           strikeCard: card,
           targetStar: tStar,
           defenderDeclaredCard: null,
+          defenderTargetStar: null,
         };
         addChatMessage(room, {
           senderName: '系统',
@@ -1449,18 +1450,23 @@ export function respondBroadcast(room, playerId, { decline, cardId, isEmptyRespo
 
   const player = room.players.find((p) => p.id === playerId);
   if (!player) return { error: '玩家不存在' };
+  if (isImmuneInBlackDomain(player)) {
+    return { error: '处于【低光速黑洞】状态中，无法接收或回应广播' };
+  }
 
   const mustRespond = pb.mustRespondPlayerIds.includes(playerId);
-  const hasBroadcastCard = player.hand.some((c) => c.category === 'broadcast');
+  const hasBroadcastCard = player.hand.some(
+    (c) => c.category === 'broadcast' && c.templateId !== 'bc_no_answer'
+  );
   if (decline) {
     if (mustRespond && hasBroadcastCard) {
-      return { error: '你的母星正是目标星系且无监听基地，且手中有广播牌，必须强制回应！' };
+      return { error: '你的母星正是目标星系且无监听基地，且手中有可用于回应的广播牌，必须强制回应！' };
     }
     pb.responses[playerId] = { declined: true, card: null, isEmptyResponse: false };
     // 保持无线电静默：不在公屏播报“某玩家不回应”，防止暴露其处于广播范围内！
   } else if (isEmptyResponse) {
     if (hasBroadcastCard) {
-      return { error: '你手中有广播牌，请使用广播牌回应' };
+      return { error: '你手中有可用于回应的广播牌，请使用广播牌回应' };
     }
     pb.responses[playerId] = { declined: false, card: null, isEmptyResponse: true };
     // 不在回应阶段暴露为空牌，等被选择亮牌结算时再公布
@@ -1471,10 +1477,14 @@ export function respondBroadcast(room, playerId, { decline, cardId, isEmptyRespo
       type: 'system',
     });
   } else {
-    const card = player.hand.find((c) => c.id === cardId && c.category === 'broadcast');
-    if (!card) {
+    const rawCard = player.hand.find((c) => c.id === cardId && c.category === 'broadcast');
+    if (!rawCard) {
       return { error: '请选择手中有效的广播牌进行回应' };
     }
+    if (rawCard.templateId === 'bc_no_answer') {
+      return { error: '【不要回答！】只能主动打出，不能用来回应别人的广播' };
+    }
+    const card = rawCard;
     pb.responses[playerId] = { declined: false, card, isEmptyResponse: false };
     addChatMessage(room, {
       senderName: '系统',
@@ -1633,7 +1643,7 @@ function settleBroadcastPair(room, responderId) {
   room.phase = 'action';
 }
 
-export function respondDeterrence(room, playerId, { action, cardId }) {
+export function respondDeterrence(room, playerId, { action, cardId, targetStar }) {
   const pd = room.pendingDeterrence;
   if (!pd) return { error: '当前没有威慑平衡事件' };
 
@@ -1659,11 +1669,16 @@ export function respondDeterrence(room, playerId, { action, cardId }) {
     if (action === 'counter') {
       const card = defender.hand.find((c) => c.id === cardId && c.category === 'strike');
       if (!card) return { error: '请选择手中有效的打击牌进行威慑亮牌' };
+      const tStar = Number(targetStar);
+      if (!STAR_METADATA[tStar] || room.clearedStars.includes(tStar)) {
+        return { error: '请选择有效的未清除反击目标星系（1~9）' };
+      }
       const counterEffectiveCost = getEffectiveCardCost(room, card);
       if (defender.energy < counterEffectiveCost) {
         return { error: `能量不足以启动该反击牌（需要 ${counterEffectiveCost}，当前 ${defender.energy}）` };
       }
       pd.defenderDeclaredCard = card;
+      pd.defenderTargetStar = tStar;
       room.phase = 'deterrence_attacker';
       addChatMessage(room, {
         senderName: '系统',
@@ -1720,7 +1735,7 @@ export function respondDeterrence(room, playerId, { action, cardId }) {
           room.discardPile.push(counterCard);
         }
         defender.energy -= counterCost;
-        enqueueStrike(room, defender, counterCard, attacker.starId, true);
+        enqueueStrike(room, defender, counterCard, pd.defenderTargetStar || attacker.starId, true);
       }
       return { ok: true };
     }
@@ -2068,7 +2083,7 @@ export function getClientView(room, client) {
       cardName: hideCounterDetails ? '秘密反击' : s.cardName,
       levelValue: hideCounterDetails ? null : s.levelValue,
       strikeType: hideCounterDetails ? 'secret' : s.strikeType,
-      targetStar: s.targetStar,
+      targetStar: hideCounterDetails ? null : s.targetStar,
     };
     if (isHost || isEnded) {
       base.totalDistance = s.totalDistance;
