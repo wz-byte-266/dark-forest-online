@@ -1264,7 +1264,8 @@ export function playCard(room, playerId, cardId, targetStar = null) {
   // 1. 广播牌处理
   if (card.category === 'broadcast') {
     const tStar = Number(targetStar);
-    const inRangeStars = getStarsWithinRange(tStar, card.rangeValue, room.clearedStars);
+    // 接收范围以发射者母星为中心计算，避免经由目标星系二次外扩
+    const inRangeStars = getStarsWithinRange(current.starId, card.rangeValue, room.clearedStars);
     const eligiblePlayers = room.players.filter(
       (p) => p.alive && p.id !== current.id && inRangeStars.has(p.starId) && !isImmuneInBlackDomain(p)
     );
