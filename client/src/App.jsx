@@ -15,6 +15,7 @@ import HandArea from './components/HandArea';
 import HostControlBar from './components/HostControlBar';
 import ChatDrawer from './components/ChatDrawer';
 import DanmakuLayer from './components/DanmakuLayer';
+import MusicPlayer from './components/MusicPlayer';
 import {
   BroadcastResponseModal,
   BroadcastSelectModal,
@@ -223,10 +224,12 @@ export default function App() {
     });
   };
 
-  const emitAction = (event, payload = {}) => {
+  const emitAction = (event, payload = {}, onSuccess) => {
     socket.emit(event, payload, (res) => {
       if (res?.error) {
         showToast(res.error);
+      } else if (onSuccess) {
+        onSuccess(res);
       }
     });
   };
@@ -491,6 +494,15 @@ export default function App() {
         messages={chatMessages}
         isHost={isHost}
         onSendMessage={(payload) => emitAction('chat_message', payload)}
+      />
+
+      {/* 可移动圆形公共音乐播放器悬浮球 */}
+      <MusicPlayer
+        music={gameState.music}
+        selfId={gameState.self?.id}
+        isHost={isHost}
+        onEmit={emitAction}
+        onToast={showToast}
       />
 
       {/* 断线重连提示 */}

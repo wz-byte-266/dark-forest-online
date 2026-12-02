@@ -39,7 +39,18 @@ import {
   gmScheduleEvent,
   gmEndGame,
   getClientView,
+  musicAddTrack,
+  musicRemoveTrack,
+  musicTogglePlay,
+  musicSeek,
+  musicPlayIndex,
+  musicStepTrack,
+  musicSetMode,
+  musicMoveTrack,
+  musicClearQueue,
+  musicTrackEnded,
 } from './gameState.js';
+import { searchNeteaseSongs, resolveNeteaseSong } from './musicService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -57,6 +68,33 @@ app.get('/api/map', (_req, res) => {
     stars: STAR_METADATA,
     adjacency: STAR_ADJACENCY,
   });
+});
+
+app.get('/api/music/search', async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim();
+    if (!q) return res.json({ ok: true, songs: [] });
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 10));
+    const songs = await searchNeteaseSongs(q, { page, limit });
+    res.json({ ok: true, songs });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: '搜歌服务暂时不可用' });
+  }
+});
+
+app.get('/api/music/resolve', async (req, res) => {
+  try {
+    const input = String(req.query.input || '').trim();
+    if (!input) return res.status(400).json({ ok: false, error: '请输入网易云歌曲链接或 ID' });
+    const song = await resolveNeteaseSong(input);
+    if (!song) {
+      return res.status(400).json({ ok: false, error: '无法识别网易云歌曲链接或 ID' });
+    }
+    res.json({ ok: true, song });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: '解析网易云链接失败' });
+  }
 });
 
 // 如果前端已构建，由 Express 直接托管静态资源（方便单端口一键启动与局域网手机访问）
@@ -317,6 +355,33 @@ io.on('connection', (socket) => {
   socket.on('player_select_broadcast_responder', withPlayer((room, p, { responderId }) => selectBroadcastResponder(room, p.id, responderId)));
   socket.on('player_respond_deterrence', withPlayer((room, p, payload) => respondDeterrence(room, p.id, payload)));
   socket.on('player_select_swordholder', withPlayer((room, p, { targetAttackerId }) => selectSwordholderTarget(room, p.id, targetAttackerId)));
+
+  // ===== 公共音乐播放器（所有房间成员可点歌/删自己点的歌；房主可管理播放与歌单） =====
+  const withAnyMember = (handler) => (payload = {}, cb) => {
+    const roomId = socketToRoom.get(socket.id);
+    if (!roomId) return cb && cb({ error: '未加入房间' });
+    const room = getOrCreateRoom(roomId);
+    const client = findClientBySocket(room, socket.id);
+    if (!client) return cb && cb({ error: '连接已失效' });
+    const res = handler(room, { role: client.role, id: client.entity.id, nickname: client.entity.nickname }, payload);
+    if (res?.error) return cb && cb({ error: res.error });
+    if (!res?.ignored) {
+      broadcastRoomState(room);
+    }
+    if (cb) cb({ ok: true });
+  };
+
+  socket.on('music_add', withAnyMember((room, client, { track }) => musicAddTrack(room, client, track)));
+  socket.on('music_remove', withAnyMember((room, client, { trackId }) => musicRemoveTrack(room, client, trackId)));
+  socket.on('music_track_ended', withAnyMember((room, _client, { trackId }) => musicTrackEnded(room, trackId)));
+
+  socket.on('music_toggle_play', withHost((room, { isPlaying }) => musicTogglePlay(room, isPlaying)));
+  socket.on('music_seek', withHost((room, { position }) => musicSeek(room, position)));
+  socket.on('music_play_index', withHost((room, { index }) => musicPlayIndex(room, index)));
+  socket.on('music_step_track', withHost((room, { dir }) => musicStepTrack(room, dir)));
+  socket.on('music_set_mode', withHost((room, { mode }) => musicSetMode(room, mode)));
+  socket.on('music_move_track', withHost((room, { trackId, direction }) => musicMoveTrack(room, trackId, direction)));
+  socket.on('music_clear_queue', withHost((room) => musicClearQueue(room)));
 
   socket.on('disconnect', () => {
     const roomId = socketToRoom.get(socket.id);

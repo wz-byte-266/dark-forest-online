@@ -42,6 +42,14 @@ export function getOrCreateRoom(roomId = 'default') {
       pendingRequests: [], // [{ id, sessionId, nickname, role, socketId, requestedAt }]
       chatMessages: [], // [{ id, senderName, senderRole, text, type, timestamp }]
       _unsentChats: [],
+      music: {
+        queue: [], // [{ id, songId, title, artist, album, duration, cover, src, addedById, addedByName, addedByRole, addedAt }]
+        currentIndex: 0,
+        isPlaying: false,
+        position: 0,
+        updatedAt: Date.now(),
+        mode: 'all', // 'all' | 'one' | 'shuffle'
+      },
     });
   }
   return rooms.get(roomId);
@@ -2284,7 +2292,186 @@ export function getClientView(room, client, { includeChat = false } = {}) {
     pendingDeterrence: filteredDeterrence,
     pendingSwordholder: filteredSwordholder,
     winnerInfo: room.winnerInfo,
+    music: room.music,
     ...(includeChat ? { chatMessages: room.chatMessages } : {}),
   };
 }
+
+// ===== 公共音乐播放器逻辑 =====
+function getCurrentMusicPosition(music) {
+  if (!music.isPlaying) return music.position || 0;
+  return (music.position || 0) + Math.max(0, (Date.now() - (music.updatedAt || Date.now())) / 1000);
+}
+
+export function musicAddTrack(room, client, track) {
+  const songId = String(track?.songId || '').trim();
+  if (!/^\d{1,32}$/.test(songId)) {
+    return { error: '无效的网易云歌曲 ID' };
+  }
+  const m = room.music;
+  if (m.queue.some((t) => t.songId === songId)) {
+    return { error: '队列中已存在该歌曲，不可重复添加' };
+  }
+  const item = {
+    id: `trk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    songId,
+    title: String(track.title || `网易云歌曲 #${songId}`).trim().slice(0, 120) || `网易云歌曲 #${songId}`,
+    artist: String(track.artist || '未知歌手').trim().slice(0, 80) || '未知歌手',
+    album: String(track.album || '').trim().slice(0, 80),
+    duration: Math.max(0, Number(track.duration) || 0),
+    cover: typeof track.cover === 'string' && /^https?:\/\//i.test(track.cover) ? track.cover : '',
+    src: typeof track.src === 'string' && /^https?:\/\//i.test(track.src) ? track.src : '',
+    addedById: client.id,
+    addedByName: client.nickname,
+    addedByRole: client.role,
+    addedAt: Date.now(),
+  };
+  m.queue.push(item);
+  if (m.queue.length === 1) {
+    m.currentIndex = 0;
+    m.position = 0;
+    m.updatedAt = Date.now();
+  }
+  return { ok: true, track: item };
+}
+
+export function musicRemoveTrack(room, client, trackId) {
+  const m = room.music;
+  const idx = m.queue.findIndex((t) => t.id === trackId);
+  if (idx === -1) {
+    return { error: '歌曲不存在或已被删除' };
+  }
+  const target = m.queue[idx];
+  if (client.role !== 'host' && target.addedById !== client.id) {
+    return { error: '只能删除自己添加的歌曲' };
+  }
+  m.queue.splice(idx, 1);
+  if (m.queue.length === 0) {
+    m.currentIndex = 0;
+    m.isPlaying = false;
+    m.position = 0;
+    m.updatedAt = Date.now();
+  } else if (idx < m.currentIndex) {
+    m.currentIndex -= 1;
+  } else if (idx === m.currentIndex) {
+    if (m.currentIndex >= m.queue.length) {
+      m.currentIndex = 0;
+    }
+    m.position = 0;
+    m.updatedAt = Date.now();
+  }
+  return { ok: true };
+}
+
+export function musicTogglePlay(room, isPlaying) {
+  const m = room.music;
+  if (m.queue.length === 0) {
+    m.isPlaying = false;
+    m.position = 0;
+    m.updatedAt = Date.now();
+    return { error: '当前播放队列为空' };
+  }
+  m.position = getCurrentMusicPosition(m);
+  m.isPlaying = typeof isPlaying === 'boolean' ? isPlaying : !m.isPlaying;
+  m.updatedAt = Date.now();
+  return { ok: true };
+}
+
+export function musicSeek(room, position) {
+  const m = room.music;
+  m.position = Math.max(0, Number(position) || 0);
+  m.updatedAt = Date.now();
+  return { ok: true };
+}
+
+export function musicPlayIndex(room, index) {
+  const m = room.music;
+  const idx = Number(index);
+  if (!Number.isInteger(idx) || idx < 0 || idx >= m.queue.length) {
+    return { error: '无效的歌曲索引' };
+  }
+  m.currentIndex = idx;
+  m.position = 0;
+  m.isPlaying = true;
+  m.updatedAt = Date.now();
+  return { ok: true };
+}
+
+export function musicStepTrack(room, dir) {
+  const m = room.music;
+  if (m.queue.length === 0) return { error: '当前播放队列为空' };
+  if (m.mode === 'shuffle' && m.queue.length > 1) {
+    let next = m.currentIndex;
+    while (next === m.currentIndex) {
+      next = Math.floor(Math.random() * m.queue.length);
+    }
+    m.currentIndex = next;
+  } else {
+    m.currentIndex = (m.currentIndex + dir + m.queue.length) % m.queue.length;
+  }
+  m.position = 0;
+  m.isPlaying = true;
+  m.updatedAt = Date.now();
+  return { ok: true };
+}
+
+export function musicSetMode(room, mode) {
+  if (!['all', 'one', 'shuffle'].includes(mode)) {
+    return { error: '无效的播放模式' };
+  }
+  room.music.mode = mode;
+  return { ok: true };
+}
+
+export function musicMoveTrack(room, trackId, direction) {
+  const m = room.music;
+  const idx = m.queue.findIndex((t) => t.id === trackId);
+  if (idx === -1) return { error: '歌曲不存在' };
+  const targetIdx = idx + (direction < 0 ? -1 : 1);
+  if (targetIdx < 0 || targetIdx >= m.queue.length) return { ok: true };
+  const curId = m.queue[m.currentIndex]?.id;
+  const [moved] = m.queue.splice(idx, 1);
+  m.queue.splice(targetIdx, 0, moved);
+  if (curId) {
+    const newCur = m.queue.findIndex((t) => t.id === curId);
+    if (newCur !== -1) m.currentIndex = newCur;
+  }
+  return { ok: true };
+}
+
+export function musicClearQueue(room) {
+  const m = room.music;
+  m.queue = [];
+  m.currentIndex = 0;
+  m.isPlaying = false;
+  m.position = 0;
+  m.updatedAt = Date.now();
+  return { ok: true };
+}
+
+export function musicTrackEnded(room, trackId) {
+  const m = room.music;
+  const cur = m.queue[m.currentIndex];
+  if (!cur || cur.id !== trackId || !m.isPlaying) {
+    return { ignored: true };
+  }
+  if (m.mode === 'one') {
+    m.position = 0;
+    m.updatedAt = Date.now();
+  } else if (m.mode === 'shuffle' && m.queue.length > 1) {
+    let next = m.currentIndex;
+    while (next === m.currentIndex) {
+      next = Math.floor(Math.random() * m.queue.length);
+    }
+    m.currentIndex = next;
+    m.position = 0;
+    m.updatedAt = Date.now();
+  } else {
+    m.currentIndex = (m.currentIndex + 1) % m.queue.length;
+    m.position = 0;
+    m.updatedAt = Date.now();
+  }
+  return { ok: true };
+}
+
 
