@@ -49,6 +49,72 @@ export default function App() {
   const [showHostConsole, setShowHostConsole] = useState(false);
   const [showRules, setShowRules] = useState(false);
   const [showStats, setShowStats] = useState(false);
+  const [statsInitialTab, setStatsInitialTab] = useState('leaderboard');
+
+  const openStatsModal = (tab = 'leaderboard') => {
+    setStatsInitialTab(tab);
+    setShowStats(true);
+  };
+  const [equippedCosmetics, setEquippedCosmetics] = useState({
+    theme: 'theme_default',
+    card: 'card_default',
+  });
+  const [previewCosmetics, setPreviewCosmetics] = useState(null);
+  const activeCosmetics = previewCosmetics || equippedCosmetics;
+
+  const handleCosmeticsChanged = (profile) => {
+    if (!profile?.equippedCosmetics) return;
+    const next = {
+      theme: profile.equippedCosmetics.theme || 'theme_default',
+      card: profile.equippedCosmetics.card || 'card_default',
+    };
+    setEquippedCosmetics(next);
+    try {
+      localStorage.setItem('dark_forest_cosmetics', JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', activeCosmetics.theme || 'theme_default');
+  }, [activeCosmetics.theme]);
+
+  useEffect(() => {
+    const nick = gameState?.self?.nickname?.trim();
+    if (!nick || gameState?.self?.role === 'host') return;
+    let cancelled = false;
+    fetch(`/api/shop?nickname=${encodeURIComponent(nick)}`)
+      .then((res) => res.json())
+      .then((json) => {
+        if (!cancelled && json?.ok && json.profile) {
+          handleCosmeticsChanged(json.profile);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [gameState?.self?.nickname]);
+  const [danmakuEnabled, setDanmakuEnabled] = useState(() => {
+    try {
+      return localStorage.getItem('dark_forest_danmaku_enabled') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+
+  const toggleDanmaku = () => {
+    setDanmakuEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('dark_forest_danmaku_enabled', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
   const [inspectedBuilding, setInspectedBuilding] = useState(null);
   const joinedCredsRef = useRef(loadJoinedCreds());
   const wasDisconnectedRef = useRef(false);
@@ -249,6 +315,9 @@ export default function App() {
         onJoin={handleJoin}
         error={joinError}
         pendingApproval={pendingApproval}
+        equippedCosmetics={equippedCosmetics}
+        onPreviewCosmetics={setPreviewCosmetics}
+        onCosmeticsChanged={handleCosmeticsChanged}
         onCancelApproval={() => {
           joinedCredsRef.current = null;
           clearJoinedCreds();
@@ -335,10 +404,10 @@ export default function App() {
   );
 
   return (
-    <div className="relative flex h-[100dvh] w-screen flex-col justify-between bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-slate-900 via-slate-950 to-black p-1.5 md:p-2 gap-1 md:gap-1.5 overflow-hidden">
+    <div className="df-app-bg relative flex h-[100dvh] w-screen flex-col justify-between p-1.5 md:p-2 gap-1 md:gap-1.5 overflow-hidden">
       {/* 移动端竖屏顶部：状态栏 + 全部其他玩家横向滑动条 */}
       <div className="flex md:hidden flex-col gap-1 shrink-0">
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-900/80 backdrop-blur-md px-2.5 py-1 text-[11px]">
+        <div className="df-themed-panel flex items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-900/80 backdrop-blur-md px-2.5 py-1 text-[11px]">
           <div className="flex items-center gap-1.5 min-w-0">
             <Sparkles className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
             <span className="font-bold text-slate-100 truncate">
@@ -361,7 +430,7 @@ export default function App() {
           </button>
           <button
             type="button"
-            onClick={() => setShowStats(true)}
+            onClick={() => openStatsModal('leaderboard')}
             className="flex shrink-0 items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-950/40 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-900/50 cursor-pointer"
           >
             <Trophy className="h-3 w-3" /> 战绩
@@ -387,7 +456,7 @@ export default function App() {
       {/* 桌面端顶部信息条 + 顶部环绕玩家 */}
       <div className="hidden md:flex items-start justify-between gap-2 shrink-0 min-h-[42px]">
         {/* 左上角房间信息 + 规则按钮 */}
-        <div className="flex items-center gap-2 rounded-xl border border-slate-800/80 bg-slate-900/80 backdrop-blur-md px-3 py-1.5 text-xs shrink-0">
+        <div className="df-themed-panel flex items-center gap-2 rounded-xl border border-slate-800/80 bg-slate-900/80 backdrop-blur-md px-3 py-1.5 text-xs shrink-0">
           <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
           <span className="font-bold text-slate-100">黑暗森林</span>
           <span className="text-slate-500">|</span>
@@ -403,7 +472,7 @@ export default function App() {
           </button>
           <button
             type="button"
-            onClick={() => setShowStats(true)}
+            onClick={() => openStatsModal('leaderboard')}
             className="flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-950/40 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-900/50 cursor-pointer"
           >
             <Trophy className="h-3 w-3" /> 战绩
@@ -476,6 +545,7 @@ export default function App() {
           <HandArea
             gameState={gameState}
             selfPlayer={selfPlayer}
+            cardSkin={activeCosmetics.card}
             showSecretStar={showSecretStar}
             onToggleSecretStar={() => setShowSecretStar((v) => !v)}
             onPlayCard={handlePlayCard}
@@ -512,6 +582,7 @@ export default function App() {
             onEndGame={() => emitAction('gm_end_game')}
             onResetGame={() => emitAction('gm_reset_game')}
             onOpenConsole={() => setShowHostConsole(true)}
+            onOpenShop={() => openStatsModal('shop')}
           />
         )}
 
@@ -524,13 +595,15 @@ export default function App() {
       </div>
 
       {/* 系统公告弹幕层（不阻挡点击） */}
-      <DanmakuLayer messages={chatMessages} />
+      <DanmakuLayer messages={chatMessages} enabled={danmakuEnabled} />
 
       {/* 悬浮公共聊天抽屉（桌面端与移动端竖屏通用，可折叠/拖动/缩放） */}
       <ChatDrawer
         messages={chatMessages}
         isHost={isHost}
         onSendMessage={(payload) => emitAction('chat_message', payload)}
+        danmakuEnabled={danmakuEnabled}
+        onToggleDanmaku={toggleDanmaku}
       />
 
       {/* 可移动圆形公共音乐播放器悬浮球 */}
@@ -610,12 +683,17 @@ export default function App() {
         open={showStats}
         onClose={() => setShowStats(false)}
         currentNickname={gameState?.self?.nickname || ''}
+        initialTab={statsInitialTab}
+        isHost={isHost}
+        equippedCosmetics={equippedCosmetics}
+        onPreviewCosmetics={setPreviewCosmetics}
+        onCosmeticsChanged={handleCosmeticsChanged}
       />
       <GameOverModal
         gameState={gameState}
         isHost={isHost}
         onReset={() => emitAction('gm_reset_game')}
-        onOpenStats={() => setShowStats(true)}
+        onOpenStats={() => openStatsModal('leaderboard')}
       />
       <PlayerTargetModal
         card={selectingPlayerForCard}

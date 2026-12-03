@@ -2,11 +2,17 @@ import { memo, useEffect, useRef, useState } from 'react';
 
 const TRACKS = [48, 82, 116, 150];
 
-function DanmakuLayer({ messages }) {
+function DanmakuLayer({ messages, enabled = true }) {
   const [items, setItems] = useState([]);
   const seenIdsRef = useRef(new Set());
   const initializedRef = useRef(false);
   const trackIdxRef = useRef(0);
+
+  useEffect(() => {
+    if (!enabled) {
+      setItems([]);
+    }
+  }, [enabled]);
 
   useEffect(() => {
     if (!initializedRef.current) {
@@ -22,6 +28,7 @@ function DanmakuLayer({ messages }) {
     for (const m of messages) {
       if (seenIdsRef.current.has(m.id)) continue;
       seenIdsRef.current.add(m.id);
+      if (!enabled) continue;
       if (m.type === 'system' || m.type === 'alert') {
         const lane = TRACKS[trackIdxRef.current % TRACKS.length];
         trackIdxRef.current += 1;
@@ -34,16 +41,16 @@ function DanmakuLayer({ messages }) {
       }
     }
 
-    if (newlyAdded.length > 0) {
+    if (enabled && newlyAdded.length > 0) {
       setItems((prev) => [...prev, ...newlyAdded].slice(-20));
     }
-  }, [messages]);
+  }, [messages, enabled]);
 
   const removeItem = (id) => {
     setItems((prev) => prev.filter((item) => item.id !== id));
   };
 
-  if (items.length === 0) return null;
+  if (!enabled || items.length === 0) return null;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-50 overflow-hidden">

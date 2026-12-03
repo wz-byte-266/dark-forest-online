@@ -8,12 +8,13 @@ export default function HostControlBar({
   onEndGame,
   onResetGame,
   onOpenConsole,
+  onOpenShop,
 }) {
   const strikes = gameState.inTransitStrikes || [];
   const pendingCount = (gameState.pendingRequests || []).length;
 
   return (
-    <div className="flex flex-col md:flex-row h-full w-full items-stretch md:items-center justify-between gap-2 md:gap-3 rounded-2xl border border-indigo-500/40 bg-slate-900/90 backdrop-blur-md px-3 md:px-4 py-2">
+    <div className="df-themed-panel flex flex-col md:flex-row h-full w-full items-stretch md:items-center justify-between gap-2 md:gap-3 rounded-2xl border border-indigo-500/40 bg-slate-900/90 backdrop-blur-md px-3 md:px-4 py-2">
       {/* 左侧状态 */}
       <div className="flex flex-wrap items-center gap-2 md:gap-3">
         <div className="rounded-xl bg-indigo-500/20 border border-indigo-400/30 px-2.5 md:px-3 py-1 md:py-1.5">

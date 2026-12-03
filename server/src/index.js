@@ -59,7 +59,12 @@ import {
   musicTrackEnded,
 } from './gameState.js';
 import { searchNeteaseSongs, resolveNeteaseSong } from './musicService.js';
-import { getStatsOverview } from './statsService.js';
+import {
+  getStatsOverview,
+  getShopData,
+  buyCosmetic,
+  equipCosmetic,
+} from './statsService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -84,6 +89,41 @@ app.get('/api/stats', (_req, res) => {
     res.json({ ok: true, ...getStatsOverview() });
   } catch (err) {
     res.status(500).json({ ok: false, error: '获取战绩统计失败' });
+  }
+});
+
+app.get('/api/shop', (req, res) => {
+  try {
+    const nickname = String(req.query.nickname || '').trim();
+    res.json({ ok: true, ...getShopData(nickname) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: '获取商城数据失败' });
+  }
+});
+
+app.post('/api/shop/buy', (req, res) => {
+  try {
+    const { nickname, itemId } = req.body || {};
+    const result = buyCosmetic(nickname, itemId);
+    if (result.error) {
+      return res.status(400).json({ ok: false, error: result.error });
+    }
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ ok: false, error: '购买装扮失败' });
+  }
+});
+
+app.post('/api/shop/equip', (req, res) => {
+  try {
+    const { nickname, itemId } = req.body || {};
+    const result = equipCosmetic(nickname, itemId);
+    if (result.error) {
+      return res.status(400).json({ ok: false, error: result.error });
+    }
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ ok: false, error: '装备装扮失败' });
   }
 });
 

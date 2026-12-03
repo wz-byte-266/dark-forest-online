@@ -62,3 +62,249 @@
   animation: danmaku-scroll 9s linear forwards;
   will-change: transform;
 }
+
+/* =========================================================
+   界面主题系统 (data-theme on <html> / root)
+   ========================================================= */
+:root,
+[data-theme="theme_default"] {
+  --df-bg: radial-gradient(ellipse at center, #0f172a 0%, #020617 55%, #000000 100%);
+  --df-panel-bg: rgba(15, 23, 42, 0.82);
+  --df-starmap-bg: rgba(2, 6, 23, 0.7);
+  --df-panel-border: rgba(51, 65, 85, 0.75);
+  --df-accent: #22d3ee;
+  --df-accent-glow: rgba(34, 211, 238, 0.25);
+}
+
+[data-theme="theme_redcoast"] {
+  --df-bg: radial-gradient(ellipse at center, #3b240c 0%, #1c1004 58%, #090501 100%);
+  --df-panel-bg: rgba(41, 25, 10, 0.88);
+  --df-starmap-bg: rgba(24, 14, 5, 0.65);
+  --df-panel-border: rgba(245, 158, 11, 0.52);
+  --df-accent: #f59e0b;
+  --df-accent-glow: rgba(245, 158, 11, 0.34);
+}
+
+[data-theme="theme_crimson"] {
+  --df-bg: radial-gradient(ellipse at center, #450d1a 0%, #1f050b 58%, #080103 100%);
+  --df-panel-bg: rgba(44, 10, 19, 0.88);
+  --df-starmap-bg: rgba(26, 5, 10, 0.65);
+  --df-panel-border: rgba(244, 63, 94, 0.52);
+  --df-accent: #fb7185;
+  --df-accent-glow: rgba(244, 63, 94, 0.35);
+}
+
+[data-theme="theme_foil"] {
+  --df-bg: radial-gradient(ellipse at center, #253347 0%, #0f172a 60%, #060a14 100%);
+  --df-panel-bg: rgba(22, 32, 48, 0.84);
+  --df-starmap-bg: rgba(15, 23, 42, 0.58);
+  --df-panel-border: rgba(203, 213, 225, 0.52);
+  --df-accent: #e2e8f0;
+  --df-accent-glow: rgba(226, 232, 240, 0.28);
+}
+
+[data-theme="theme_neon"] {
+  --df-bg: radial-gradient(ellipse at center, #2f1454 0%, #14082b 58%, #05010d 100%);
+  --df-panel-bg: rgba(31, 13, 58, 0.86);
+  --df-starmap-bg: rgba(17, 7, 36, 0.64);
+  --df-panel-border: rgba(217, 70, 239, 0.58);
+  --df-accent: #22d3ee;
+  --df-accent-glow: rgba(232, 121, 249, 0.38);
+}
+
+.df-app-bg {
+  background: var(--df-bg);
+  transition: background 0.35s ease;
+}
+
+/* 主题氛围叠层 */
+[data-theme="theme_redcoast"] .df-app-bg::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(245, 158, 11, 0.03) 0px,
+    rgba(245, 158, 11, 0.03) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+[data-theme="theme_foil"] .df-app-bg::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+[data-theme="theme_neon"] .df-app-bg::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  box-shadow: inset 0 0 90px rgba(217, 70, 239, 0.14), inset 0 0 40px rgba(34, 211, 238, 0.1);
+}
+
+[data-theme="theme_crimson"] .df-app-bg::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  box-shadow: inset 0 0 100px rgba(225, 29, 72, 0.16);
+}
+
+/* 主题适配的面板与星图调色覆盖 */
+[data-theme]:not([data-theme="theme_default"]) .df-themed-panel {
+  background-color: var(--df-panel-bg) !important;
+  border-color: var(--df-panel-border) !important;
+  box-shadow: 0 4px 24px -6px var(--df-accent-glow);
+}
+
+[data-theme]:not([data-theme="theme_default"]) .df-themed-starmap {
+  background-color: var(--df-starmap-bg) !important;
+  border-color: var(--df-panel-border) !important;
+  box-shadow: inset 0 0 48px -12px var(--df-accent-glow), 0 4px 24px -8px var(--df-accent-glow);
+}
+
+/* =========================================================
+   卡牌皮肤 CSS 材质与特效
+   ========================================================= */
+.df-card-base {
+  position: relative;
+  overflow: hidden;
+}
+
+/* 1. 默认：经典战术 */
+.df-card-skin-card_default {
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+/* 2. 轻拟态 · 哑光柔浮雕 */
+.df-card-skin-card_soft_neu {
+  border-radius: 0.9rem !important;
+  box-shadow:
+    -3px -3px 8px rgba(255, 255, 255, 0.06),
+    4px 5px 12px rgba(0, 0, 0, 0.55),
+    inset 0 1px 1px rgba(255, 255, 255, 0.12);
+  filter: saturate(0.88);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.df-card-skin-card_soft_neu:hover {
+  box-shadow:
+    -4px -4px 10px rgba(255, 255, 255, 0.08),
+    6px 8px 16px rgba(0, 0, 0, 0.65),
+    inset 0 1px 2px rgba(255, 255, 255, 0.18);
+}
+
+/* 3. 重拟态 · 太空舱物理按键 */
+.df-card-skin-card_neu {
+  border-radius: 1rem !important;
+  border-width: 2px !important;
+  box-shadow:
+    -5px -5px 10px rgba(255, 255, 255, 0.09),
+    6px 6px 14px rgba(0, 0, 0, 0.78),
+    inset 2px 2px 4px rgba(255, 255, 255, 0.14),
+    inset -2px -2px 5px rgba(0, 0, 0, 0.55);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.df-card-skin-card_neu:active {
+  transform: translateY(2px) scale(0.98) !important;
+  box-shadow:
+    inset 4px 4px 10px rgba(0, 0, 0, 0.75),
+    inset -3px -3px 8px rgba(255, 255, 255, 0.08);
+}
+
+/* 4. 毛玻璃 · 量子磨砂 */
+.df-card-skin-card_glass {
+  background-color: rgba(15, 23, 42, 0.42) !important;
+  background-image: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.03) 45%,
+    rgba(255, 255, 255, 0.07) 100%
+  ) !important;
+  backdrop-filter: blur(12px) saturate(145%);
+  -webkit-backdrop-filter: blur(12px) saturate(145%);
+  border-top-color: rgba(255, 255, 255, 0.35) !important;
+  border-left-color: rgba(255, 255, 255, 0.24) !important;
+  box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+/* 5. 水滴 · 绝对光滑镜面 */
+@keyframes droplet-shimmer {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  45%, 100% {
+    transform: translateX(220%) skewX(-22deg);
+  }
+}
+
+.df-card-skin-card_droplet {
+  background-image: linear-gradient(
+    145deg,
+    rgba(226, 232, 240, 0.24) 0%,
+    rgba(100, 116, 139, 0.12) 32%,
+    rgba(15, 23, 42, 0.92) 65%,
+    rgba(203, 213, 225, 0.22) 100%
+  ) !important;
+  border-color: rgba(226, 232, 240, 0.65) !important;
+  box-shadow:
+    0 0 16px rgba(226, 232, 240, 0.22),
+    inset 0 1px 2px rgba(255, 255, 255, 0.55),
+    inset 0 -2px 6px rgba(148, 163, 184, 0.25);
+}
+.df-card-skin-card_droplet::after {
+  content: "";
+  position: absolute;
+  top: -10%;
+  left: 0;
+  width: 45%;
+  height: 120%;
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 100%
+  );
+  pointer-events: none;
+  animation: droplet-shimmer 3.6s ease-in-out infinite;
+}
+
+/* 6. 黑曜石 · 暗物质流光 */
+@keyframes obsidian-aura {
+  0%, 100% {
+    box-shadow:
+      0 0 12px rgba(168, 85, 247, 0.35),
+      0 0 2px rgba(245, 158, 11, 0.4),
+      inset 0 0 14px rgba(88, 28, 135, 0.35);
+    border-color: rgba(192, 132, 252, 0.65);
+  }
+  50% {
+    box-shadow:
+      0 0 20px rgba(245, 158, 11, 0.42),
+      0 0 6px rgba(192, 132, 252, 0.5),
+      inset 0 0 18px rgba(180, 83, 9, 0.28);
+    border-color: rgba(251, 191, 36, 0.72);
+  }
+}
+
+.df-card-skin-card_obsidian {
+  background-image: radial-gradient(
+    circle at 80% 15%,
+    rgba(168, 85, 247, 0.22) 0%,
+    rgba(9, 9, 11, 0.96) 62%,
+    rgba(24, 24, 27, 0.98) 100%
+  ) !important;
+  animation: obsidian-aura 3.2s ease-in-out infinite;
+}

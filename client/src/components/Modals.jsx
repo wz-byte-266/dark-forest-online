@@ -1022,6 +1022,7 @@ export function GameOverModal({ gameState, isHost, onReset, onOpenStats }) {
   if (gameState.status !== 'ended' || !gameState.winnerInfo || dismissed) return null;
 
   const unlockedList = gameState.winnerInfo.unlockedAchievements || [];
+  const pointsAwarded = gameState.winnerInfo.pointsAwarded || [];
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
@@ -1031,6 +1032,37 @@ export function GameOverModal({ gameState, isHost, onReset, onOpenStats }) {
         </div>
         <h3 className="text-lg font-bold text-slate-100 mb-2">对局结束</h3>
         <p className="text-sm text-amber-200 mb-4">{gameState.winnerInfo.message}</p>
+
+        {pointsAwarded.length > 0 && (
+          <div className="mb-4 rounded-xl border border-amber-500/35 bg-amber-950/25 p-3 text-left">
+            <div className="text-xs font-bold text-amber-300 mb-1.5">✨ 本局积分结算</div>
+            <div className="space-y-1 max-h-36 overflow-y-auto">
+              {pointsAwarded.map((entry) => {
+                const isSelf = gameState.self?.id && entry.playerId === gameState.self.id;
+                return (
+                  <div
+                    key={entry.playerId || entry.nickname}
+                    className={`flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-[11px] ${
+                      isSelf ? 'bg-amber-500/15 text-amber-100 font-semibold' : 'text-slate-300'
+                    }`}
+                  >
+                    <span className="truncate">
+                      {entry.nickname}
+                      {isSelf ? '（你）' : ''}
+                    </span>
+                    <span className="shrink-0 text-right">
+                      <span className="text-emerald-300 font-bold">+{entry.totalEarned}</span>
+                      <span className="text-[10px] text-slate-400 ml-1">
+                        (保底{entry.base}
+                        {entry.bonus > 0 ? ` + ${entry.bonusLabel}${entry.bonus}` : ''})
+                      </span>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {unlockedList.length > 0 && (
           <div className="mb-4 rounded-xl border border-purple-500/40 bg-purple-950/30 p-3 text-left">

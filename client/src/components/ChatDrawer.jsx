@@ -2,7 +2,14 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { MessageSquare, Send, ChevronRight, Smile, GripHorizontal, Megaphone } from 'lucide-react';
 import { EMOJIS } from '../data/emojis';
 
-function ChatDrawer({ messages, isHost, onSendMessage, inline = false }) {
+function ChatDrawer({
+  messages,
+  isHost,
+  onSendMessage,
+  inline = false,
+  danmakuEnabled = true,
+  onToggleDanmaku,
+}) {
   const [open, setOpen] = useState(true);
   const [text, setText] = useState('');
   const [asDanmaku, setAsDanmaku] = useState(false);
@@ -167,17 +174,35 @@ function ChatDrawer({ messages, isHost, onSendMessage, inline = false }) {
           <MessageSquare className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-cyan-400" />
           <span>{inline ? '游戏日志 & 频道' : '公共频道 & 战报'}</span>
         </div>
-        {!inline && (
-          <button
-            type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => setOpen(false)}
-            className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200 cursor-pointer"
-            title="收起聊天"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        )}
+        <div className="flex items-center gap-1.5">
+          {onToggleDanmaku && (
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={onToggleDanmaku}
+              title={danmakuEnabled ? '点击关闭屏幕弹幕' : '点击开启屏幕弹幕'}
+              className={`flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
+                danmakuEnabled
+                  ? 'border-cyan-500/40 bg-cyan-950/50 text-cyan-300 hover:bg-cyan-900/60'
+                  : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Megaphone className="h-3 w-3" />
+              <span>{danmakuEnabled ? '弹幕开' : '弹幕关'}</span>
+            </button>
+          )}
+          {!inline && (
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => setOpen(false)}
+              className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200 cursor-pointer"
+              title="收起聊天"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className={`flex-1 overflow-y-auto ${inline ? 'p-2 space-y-1.5' : 'p-2.5 space-y-2'} text-xs`}>

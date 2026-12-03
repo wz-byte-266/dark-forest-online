@@ -172,6 +172,25 @@ export const ACHIEVEMENTS_CATALOG = [
 
 const ACHIEVEMENT_BY_ID = new Map(ACHIEVEMENTS_CATALOG.map((a) => [a.id, a]));
 
+export const POINTS_CONFIG = {
+  baseCompletion: 20,
+  bonuses: {
+    solo: { amount: 100, label: '黑暗森林独赢' },
+    deterrence: { amount: 70, label: '威慑平衡双赢' },
+    eternal_darkness_last: { amount: 45, label: '全灭末位幸存' },
+    peace: { amount: 30, label: '星际和谈双赢' },
+  },
+};
+
+export const DEFAULT_EQUIPPED_COSMETICS = {
+  theme: 'theme_default',
+  card: 'card_default',
+};
+
+export const COSMETICS_CATALOG = [];
+
+const COSMETIC_BY_ID = new Map(COSMETICS_CATALOG.map((item) => [item.id, item]));
+
 function createInitialData() {
   return {
     version: 1,
@@ -235,6 +254,29 @@ function saveStore() {
   }
 }
 
+function ensurePlayerCosmetics(rec) {
+  if (typeof rec.points !== 'number' || Number.isNaN(rec.points)) rec.points = 0;
+  if (typeof rec.totalPointsEarned !== 'number' || Number.isNaN(rec.totalPointsEarned)) {
+    rec.totalPointsEarned = rec.points;
+  }
+  if (!Array.isArray(rec.unlockedCosmetics)) {
+    rec.unlockedCosmetics = [];
+  }
+  for (const defId of Object.values(DEFAULT_EQUIPPED_COSMETICS)) {
+    if (!rec.unlockedCosmetics.includes(defId)) {
+      rec.unlockedCosmetics.push(defId);
+    }
+  }
+  if (!rec.equippedCosmetics || typeof rec.equippedCosmetics !== 'object') {
+    rec.equippedCosmetics = { ...DEFAULT_EQUIPPED_COSMETICS };
+  } else {
+    rec.equippedCosmetics = {
+      theme: rec.equippedCosmetics.theme || DEFAULT_EQUIPPED_COSMETICS.theme,
+      card: rec.equippedCosmetics.card || DEFAULT_EQUIPPED_COSMETICS.card,
+    };
+  }
+}
+
 function getOrCreatePlayerRecord(nickname) {
   const cleanName = String(nickname || '').trim();
   const key = cleanName.toLowerCase();
@@ -255,6 +297,10 @@ function getOrCreatePlayerRecord(nickname) {
       coopPlayed: 0,
       disguisePlayed: 0,
       blackDomainActivated: 0,
+      points: 0,
+      totalPointsEarned: 0,
+      unlockedCosmetics: [...Object.values(DEFAULT_EQUIPPED_COSMETICS)],
+      equippedCosmetics: { ...DEFAULT_EQUIPPED_COSMETICS },
       achievements: [],
       lastPlayedAt: null,
     };
@@ -262,14 +308,14 @@ function getOrCreatePlayerRecord(nickname) {
   const rec = store.players[key];
   rec.nickname = cleanName; // 保持最新显示昵称
   if (!Array.isArray(rec.achievements)) rec.achievements = [];
+  ensurePlayerCosmetics(rec);
   return rec;
 }
 
 /**
- * 在对局结束时记录统计数据与成就解锁
+ * 在对局结束时记录统计数据、积分结算与成就解锁
  * @param {object} room
  * @param {'solo'|'deterrence'|'peace'|'eternal_darkness'|'manual'} endingType
- * @returns {Array<{ nickname: string, unlocked: Array<{ id, name, icon, rarity, description }> }>}
  */
 export function recordMatchResult(room, endingType) {
   const meta = ENDING_META[endingType] || ENDING_META.manual;
@@ -280,9 +326,15 @@ export function recordMatchResult(room, endingType) {
 
   const winnerIds = new Set((room.winnerInfo?.winners || []).map((w) => w.id));
   const unlockedByPlayer = [];
+  const pointsAwarded = [];
 
   if (meta.natural) {
     store.naturalGames += 1;
+    const maxElimBatch =
+      meta.key === 'eternal_darkness'
+        ? Math.max(0, ...(room.players || []).map((pl) => pl.eliminationBatch || 0))
+        : 0;
+
     for (const p of room.players || []) {
       const rec = getOrCreatePlayerRecord(p.nickname);
       const isWinner = winnerIds.has(p.id);
@@ -312,6 +364,34 @@ export function recordMatchResult(room, endingType) {
       if (meta.key === 'eternal_darkness') {
         rec.eternalDarknessGames += 1;
       }
+
+      // 终局积分结算（手动结束不给分）
+      const base = POINTS_CONFIG.baseCompletion;
+      let bonus = 0;
+      let bonusLabel = null;
+      if (isWinner && POINTS_CONFIG.bonuses[meta.key]) {
+        bonus = POINTS_CONFIG.bonuses[meta.key].amount;
+        bonusLabel = POINTS_CONFIG.bonuses[meta.key].label;
+      } else if (
+        meta.key === 'eternal_darkness' &&
+        maxElimBatch > 0 &&
+        (p.eliminationBatch || 0) === maxElimBatch
+      ) {
+        bonus = POINTS_CONFIG.bonuses.eternal_darkness_last.amount;
+        bonusLabel = POINTS_CONFIG.bonuses.eternal_darkness_last.label;
+      }
+      const totalEarned = base + bonus;
+      rec.points += totalEarned;
+      rec.totalPointsEarned += totalEarned;
+      pointsAwarded.push({
+        playerId: p.id,
+        nickname: rec.nickname,
+        base,
+        bonus,
+        bonusLabel,
+        totalEarned,
+        balance: rec.points,
+      });
 
       const existingIds = new Set(rec.achievements.map((a) => a.id));
       const matchCtx = {
@@ -365,7 +445,7 @@ export function recordMatchResult(room, endingType) {
   }
 
   saveStore();
-  return unlockedByPlayer;
+  return { unlockedByPlayer, pointsAwarded };
 }
 
 export function getStatsOverview() {
@@ -409,6 +489,7 @@ export function getStatsOverview() {
         eternalDarknessGames: p.eternalDarknessGames || 0,
         eliminations: p.eliminations || 0,
         buildingsBuilt: p.buildingsBuilt || 0,
+        points: p.points || 0,
         achievements: unlockedDetails,
         achievementCount: unlockedDetails.length,
         lastPlayedAt: p.lastPlayedAt || null,
@@ -432,5 +513,91 @@ export function getStatsOverview() {
     totalAchievementsCount: ACHIEVEMENTS_CATALOG.length,
     leaderboard,
     recentMatches: store.recentMatches,
+  };
+}
+
+function buildPlayerShopProfile(cleanName, rec) {
+  if (!rec) {
+    return {
+      nickname: cleanName,
+      points: 0,
+      totalPointsEarned: 0,
+      unlockedCosmetics: [...Object.values(DEFAULT_EQUIPPED_COSMETICS)],
+      equippedCosmetics: { ...DEFAULT_EQUIPPED_COSMETICS },
+    };
+  }
+  ensurePlayerCosmetics(rec);
+  return {
+    nickname: rec.nickname || cleanName,
+    points: rec.points || 0,
+    totalPointsEarned: rec.totalPointsEarned || 0,
+    unlockedCosmetics: [...rec.unlockedCosmetics],
+    equippedCosmetics: { ...rec.equippedCosmetics },
+  };
+}
+
+export function getShopData(nickname = '') {
+  const cleanName = String(nickname || '').trim();
+  const key = cleanName.toLowerCase();
+  const rec = key ? store.players[key] : null;
+  return {
+    catalog: COSMETICS_CATALOG,
+    pointsConfig: POINTS_CONFIG,
+    profile: buildPlayerShopProfile(cleanName, rec),
+  };
+}
+
+export function buyCosmetic(nickname, itemId) {
+  const cleanName = String(nickname || '').trim();
+  if (!cleanName) return { error: '请先输入玩家昵称' };
+
+  const item = COSMETIC_BY_ID.get(itemId);
+  if (!item) return { error: '商品不存在' };
+
+  const rec = getOrCreatePlayerRecord(cleanName);
+  if (rec.unlockedCosmetics.includes(item.id)) {
+    return { error: '你已拥有该装扮' };
+  }
+  if ((rec.points || 0) < item.price) {
+    return { error: `积分不足（需要 ${item.price} 积分，当前 ${rec.points || 0} 积分）` };
+  }
+
+  rec.points -= item.price;
+  rec.unlockedCosmetics.push(item.id);
+  rec.equippedCosmetics[item.type] = item.id;
+  saveStore();
+
+  return {
+    ok: true,
+    item,
+    profile: buildPlayerShopProfile(cleanName, rec),
+  };
+}
+
+export function equipCosmetic(nickname, itemId) {
+  const cleanName = String(nickname || '').trim();
+  if (!cleanName) return { error: '请先输入玩家昵称' };
+
+  const item = COSMETIC_BY_ID.get(itemId);
+  if (!item) return { error: '装扮不存在' };
+
+  const key = cleanName.toLowerCase();
+  const existing = store.players[key];
+  if (!existing && item.price > 0) {
+    return { error: '尚未解锁该装扮' };
+  }
+
+  const rec = getOrCreatePlayerRecord(cleanName);
+  if (!rec.unlockedCosmetics.includes(item.id)) {
+    return { error: '尚未解锁该装扮' };
+  }
+
+  rec.equippedCosmetics[item.type] = item.id;
+  saveStore();
+
+  return {
+    ok: true,
+    item,
+    profile: buildPlayerShopProfile(cleanName, rec),
   };
 }

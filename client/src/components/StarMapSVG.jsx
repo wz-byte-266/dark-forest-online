@@ -171,7 +171,7 @@ function StarMapSVG({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
-      className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-2xl border border-slate-800/70 bg-slate-950/70 shadow-inner touch-none cursor-grab active:cursor-grabbing"
+      className="df-themed-starmap relative flex h-full w-full items-center justify-center overflow-hidden rounded-2xl border border-slate-800/70 bg-slate-950/70 shadow-inner touch-none cursor-grab active:cursor-grabbing"
     >
       {/* 右下角手动缩放控制条 */}
       <div

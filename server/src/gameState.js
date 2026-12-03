@@ -61,6 +61,7 @@ export function getOrCreateRoom(roomId = 'default') {
       winnerInfo: null,
       matchId: null,
       statsRecorded: false,
+      eliminationSeq: 0,
       gmPassword: GM_PASSWORD,
       requireApproval: true,
       pendingRequests: [], // [{ id, sessionId, nickname, role, socketId, requestedAt }]
@@ -446,6 +447,7 @@ export function startGame(room) {
   room.winnerInfo = null;
   room.matchId = `match_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   room.statsRecorded = false;
+  room.eliminationSeq = 0;
   room.status = 'playing';
   room.phase = 'action';
   room.roundNumber = 1;
@@ -467,6 +469,7 @@ export function startGame(room) {
     p.allianceActionUsedThisTurn = false;
     p.strikeSynthesisUsedThisTurn = false;
     p.alive = true;
+    p.eliminationBatch = 0;
     p.matchStats = createEmptyMatchStats();
     drawCards(room, p, INITIAL_HAND_SIZE);
   });
@@ -503,6 +506,7 @@ export function resetGame(room) {
   room.winnerInfo = null;
   room.matchId = null;
   room.statsRecorded = false;
+  room.eliminationSeq = 0;
   room.currentTurnIndex = 0;
   room.roundNumber = 1;
   room.turnActionMode = null;
@@ -522,6 +526,7 @@ export function resetGame(room) {
     p.allianceActionUsedThisTurn = false;
     p.strikeSynthesisUsedThisTurn = false;
     p.alive = true;
+    p.eliminationBatch = 0;
     p.matchStats = createEmptyMatchStats();
   }
 
@@ -547,11 +552,15 @@ function finalizeGameEnd(room, endingType, winnerInfo) {
   };
 
   let unlockedAchievements = [];
+  let pointsAwarded = [];
   if (!room.statsRecorded) {
     room.statsRecorded = true;
-    unlockedAchievements = recordMatchResult(room, endingType);
+    const statsResult = recordMatchResult(room, endingType);
+    unlockedAchievements = statsResult?.unlockedByPlayer || [];
+    pointsAwarded = statsResult?.pointsAwarded || [];
   }
   room.winnerInfo.unlockedAchievements = unlockedAchievements;
+  room.winnerInfo.pointsAwarded = pointsAwarded;
 
   addChatMessage(room, {
     senderName: '系统',
@@ -922,6 +931,7 @@ export function selectSwordholderTarget(room, playerId, targetAttackerId) {
   });
 
   // 继续结算剩余已到期（remainingRounds <= 0）的在途打击
+  room.eliminationSeq = (room.eliminationSeq || 0) + 1;
   while (room.status === 'playing' && room.phase === 'action') {
     const nextDue = room.inTransitStrikes.find((s) => s.remainingRounds <= 0);
     if (!nextDue) break;
@@ -934,6 +944,7 @@ export function selectSwordholderTarget(room, playerId, targetAttackerId) {
 function eliminatePlayer(room, victim, attacker, logParts) {
   if (!victim.alive) return;
   victim.alive = false;
+  victim.eliminationBatch = room.eliminationSeq || 1;
   if (victim.hand.length > 0) {
     room.discardPile.push(...victim.hand);
     victim.hand = [];
@@ -1102,6 +1113,7 @@ export function advanceTurn(room) {
     nextPlayer.strikeSynthesisUsedThisTurn = false;
 
     // 检查低光速黑洞状态
+    room.eliminationSeq = (room.eliminationSeq || 0) + 1;
     const bdIdx = nextPlayer.buildings.findIndex((b) => b.templateId === 'bld_black_domain');
     if (bdIdx !== -1) {
       const bd = nextPlayer.buildings[bdIdx];
@@ -1179,6 +1191,7 @@ export function advanceTurn(room) {
         s.remainingRounds -= 1;
       }
     }
+    room.eliminationSeq = (room.eliminationSeq || 0) + 1;
     while (room.status === 'playing' && room.phase === 'action') {
       const nextDue = room.inTransitStrikes.find((s) => s.remainingRounds <= 0);
       if (!nextDue) break;

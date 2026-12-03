@@ -1,5 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Trophy, Award, History, X, RefreshCw, Crown, Sparkles, Lock } from 'lucide-react';
+import {
+  Trophy,
+  Award,
+  History,
+  X,
+  RefreshCw,
+  Crown,
+  Sparkles,
+  Lock,
+  ShoppingBag,
+  Eye,
+  Check,
+  Palette,
+  Layers,
+  Zap,
+} from 'lucide-react';
 
 const RARITY_STYLES = {
   common: {
@@ -38,12 +53,29 @@ function formatTime(ts) {
   }
 }
 
-export default function StatsModal({ open, onClose, currentNickname = '', initialTab = 'leaderboard' }) {
+export default function StatsModal({
+  open,
+  onClose,
+  currentNickname = '',
+  initialTab = 'leaderboard',
+  isHost = false,
+  equippedCosmetics = { theme: 'theme_default', card: 'card_default' },
+  onPreviewCosmetics,
+  onCosmeticsChanged,
+}) {
   const [tab, setTab] = useState(initialTab);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [data, setData] = useState(null);
   const [selectedPlayerKey, setSelectedPlayerKey] = useState('');
+
+  // 商城状态
+  const [shopData, setShopData] = useState(null);
+  const [shopLoading, setShopLoading] = useState(false);
+  const [shopFilter, setShopFilter] = useState('all'); // 'all' | 'theme' | 'card'
+  const [shopActionLoading, setShopActionLoading] = useState('');
+  const [shopFeedback, setShopFeedback] = useState({ type: '', text: '' });
+  const [previewOverride, setPreviewOverride] = useState({ theme: null, card: null });
 
   const fetchStats = async () => {
     setLoading(true);
@@ -62,12 +94,49 @@ export default function StatsModal({ open, onClose, currentNickname = '', initia
     }
   };
 
+  const fetchShop = async () => {
+    setShopLoading(true);
+    try {
+      const q = currentNickname ? `?nickname=${encodeURIComponent(currentNickname)}` : '';
+      const res = await fetch(`/api/shop${q}`);
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error || '加载商城失败');
+      }
+      setShopData(json);
+      if (!isHost && json.profile && onCosmeticsChanged) {
+        onCosmeticsChanged(json.profile);
+      }
+    } catch (err) {
+      setShopFeedback({ type: 'error', text: err.message || '加载商城失败' });
+    } finally {
+      setShopLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (open) {
       setTab(initialTab);
+      setPreviewOverride({ theme: null, card: null });
+      setShopFeedback({ type: '', text: '' });
       fetchStats();
+      fetchShop();
+    } else if (onPreviewCosmetics) {
+      onPreviewCosmetics(null);
     }
   }, [open, initialTab]);
+
+  useEffect(() => {
+    if (!open || !onPreviewCosmetics) return;
+    if (previewOverride.theme || previewOverride.card) {
+      onPreviewCosmetics({
+        theme: previewOverride.theme || equippedCosmetics.theme || 'theme_default',
+        card: previewOverride.card || equippedCosmetics.card || 'card_default',
+      });
+    } else {
+      onPreviewCosmetics(null);
+    }
+  }, [open, previewOverride, equippedCosmetics, onPreviewCosmetics]);
 
   useEffect(() => {
     if (!data?.leaderboard) return;
@@ -87,6 +156,82 @@ export default function StatsModal({ open, onClose, currentNickname = '', initia
     if (!data?.leaderboard?.length) return null;
     return data.leaderboard.find((p) => p.key === selectedPlayerKey) || data.leaderboard[0];
   }, [data, selectedPlayerKey]);
+
+  const handleBuyItem = async (item) => {
+    if (!currentNickname.trim()) {
+      setShopFeedback({ type: 'error', text: '请先填写或加入游戏昵称后再购买装扮' });
+      return;
+    }
+    setShopActionLoading(item.id);
+    setShopFeedback({ type: '', text: '' });
+    try {
+      const res = await fetch('/api/shop/buy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nickname: currentNickname.trim(), itemId: item.id }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error || '购买失败');
+      }
+      setShopData((prev) => (prev ? { ...prev, profile: json.profile } : prev));
+      setPreviewOverride((prev) => ({ ...prev, [item.type]: null }));
+      if (onCosmeticsChanged) onCosmeticsChanged(json.profile);
+      setShopFeedback({ type: 'success', text: `已购买并装备「${item.name}」！` });
+    } catch (err) {
+      setShopFeedback({ type: 'error', text: err.message || '购买失败' });
+    } finally {
+      setShopActionLoading('');
+    }
+  };
+
+  const handleEquipItem = async (item) => {
+    if (isHost) {
+      const nextEquipped = {
+        theme: equippedCosmetics?.theme || 'theme_default',
+        card: equippedCosmetics?.card || 'card_default',
+        [item.type]: item.id,
+      };
+      setPreviewOverride((prev) => ({ ...prev, [item.type]: null }));
+      if (onCosmeticsChanged) {
+        onCosmeticsChanged({ equippedCosmetics: nextEquipped });
+      }
+      setShopFeedback({ type: 'success', text: `主持人已切换装扮为「${item.name}」` });
+      return;
+    }
+    if (!currentNickname.trim()) {
+      setShopFeedback({ type: 'error', text: '请先填写或加入游戏昵称后再切换装扮' });
+      return;
+    }
+    setShopActionLoading(item.id);
+    setShopFeedback({ type: '', text: '' });
+    try {
+      const res = await fetch('/api/shop/equip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nickname: currentNickname.trim(), itemId: item.id }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error || '装备失败');
+      }
+      setShopData((prev) => (prev ? { ...prev, profile: json.profile } : prev));
+      setPreviewOverride((prev) => ({ ...prev, [item.type]: null }));
+      if (onCosmeticsChanged) onCosmeticsChanged(json.profile);
+      setShopFeedback({ type: 'success', text: `已切换装扮为「${item.name}」` });
+    } catch (err) {
+      setShopFeedback({ type: 'error', text: err.message || '装备失败' });
+    } finally {
+      setShopActionLoading('');
+    }
+  };
+
+  const togglePreviewItem = (item) => {
+    setPreviewOverride((prev) => ({
+      ...prev,
+      [item.type]: prev[item.type] === item.id ? null : item.id,
+    }));
+  };
 
   if (!open) return null;
 
@@ -163,10 +308,11 @@ export default function StatsModal({ open, onClose, currentNickname = '', initia
         )}
 
         {/* Tabs */}
-        <div className="flex border-b border-slate-800 px-4 pt-2 gap-2 shrink-0">
+        <div className="flex flex-wrap border-b border-slate-800 px-4 pt-2 gap-2 shrink-0">
           {[
             { id: 'leaderboard', label: '排行榜', icon: Crown },
             { id: 'achievements', label: '玩家成就', icon: Award },
+            { id: 'shop', label: '积分商城', icon: ShoppingBag },
             { id: 'history', label: '近期战绩', icon: History },
           ].map((item) => {
             const Icon = item.icon;
@@ -240,6 +386,7 @@ export default function StatsModal({ open, onClose, currentNickname = '', initia
                             <span>独赢 {p.soloWins}</span>
                             <span>共同胜利 {p.jointWins}</span>
                             <span>淘汰 {p.eliminations}</span>
+                            <span className="text-amber-300 font-semibold">✨ {p.points || 0} 分</span>
                           </div>
                         </div>
                       </div>
@@ -351,6 +498,39 @@ export default function StatsModal({ open, onClose, currentNickname = '', initia
                   </div>
                 </>
               )}
+            </div>
+          )}
+
+          {!error && tab === 'shop' && (
+            <div className="space-y-4">
+              {/* 顶部积分余额 & 获取说明 */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-slate-950/70 px-3.5 py-2.5">
+                <div className="flex items-center gap-2.5 text-xs">
+                  <span className="rounded-lg bg-amber-500/15 border border-amber-400/30 px-2 py-1 font-bold text-amber-300">
+                    ✨ 积分余额：{shopData?.profile?.points ?? 0}
+                  </span>
+                  <span className="text-slate-400">
+                    当前账号：
+                    <strong className="text-slate-200">
+                      {currentNickname?.trim() || '未登录（请先输入昵称）'}
+                    </strong>
+                  </span>
+                </div>
+                <span className="text-[11px] text-slate-500">
+                  自然完赛 +20 · 独赢 +100 · 威慑 +70 · 末位覆灭 +45 · 和谈 +30
+                </span>
+              </div>
+
+              {/* 正在建设中占位卡片 */}
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-700/80 bg-slate-950/50 px-6 py-14 text-center">
+                <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-500/30 bg-amber-500/10 text-2xl">
+                  🚧
+                </div>
+                <h3 className="text-base font-bold text-slate-100 mb-1.5">积分商城正在建设中</h3>
+                <p className="max-w-md text-xs leading-relaxed text-slate-400">
+                  对局积分已经开始正常累计，后续将陆续上线更精致的界面主题、卡牌外观与公屏特效，敬请期待！
+                </p>
+              </div>
             </div>
           )}
 

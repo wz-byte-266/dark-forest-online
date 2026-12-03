@@ -4,7 +4,16 @@ import StatsModal from './StatsModal';
 
 const SAFE_ID_REGEX = /^[a-zA-Z0-9_\-\u4e00-\u9fa5]{1,16}$/;
 
-export default function JoinScreen({ onJoin, error, pendingApproval, onCancelApproval }) {
+export default function JoinScreen({
+  onJoin,
+  error,
+  pendingApproval,
+  onCancelApproval,
+  equippedCosmetics,
+  onPreviewCosmetics,
+  onCosmeticsChanged,
+  onNicknameChange,
+}) {
   const [nickname, setNickname] = useState('');
   const [roomId, setRoomId] = useState('default');
   const [role, setRole] = useState('player');
@@ -34,8 +43,8 @@ export default function JoinScreen({ onJoin, error, pendingApproval, onCancelApp
   };
 
   return (
-    <div className="relative flex h-full w-full items-center justify-center bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-indigo-950 via-slate-950 to-black p-4 overflow-y-auto">
-      <div className="w-full max-w-md rounded-2xl border border-slate-800/80 bg-slate-900/80 backdrop-blur-xl p-6 shadow-2xl shadow-cyan-950/30">
+    <div className="df-app-bg relative flex h-full w-full items-center justify-center p-4 overflow-y-auto">
+      <div className="df-themed-panel w-full max-w-md rounded-2xl border border-slate-800/80 bg-slate-900/80 backdrop-blur-xl p-6 shadow-2xl shadow-cyan-950/30">
         <div className="flex items-center gap-3 mb-5">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-cyan-500/15 border border-cyan-400/30 text-cyan-400">
             <Sparkles className="h-6 w-6" />
@@ -158,12 +167,19 @@ export default function JoinScreen({ onJoin, error, pendingApproval, onCancelApp
             onClick={() => setShowStats(true)}
             className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-950/30 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-900/40 transition cursor-pointer"
           >
-            <Trophy className="h-3.5 w-3.5" /> 查看战绩排行榜 & 玩家成就
+            <Trophy className="h-3.5 w-3.5" /> 战绩排行榜 · 成就与积分商城
           </button>
         </form>
         )}
       </div>
-      <StatsModal open={showStats} onClose={() => setShowStats(false)} currentNickname={nickname} />
+      <StatsModal
+        open={showStats}
+        onClose={() => setShowStats(false)}
+        currentNickname={nickname}
+        equippedCosmetics={equippedCosmetics}
+        onPreviewCosmetics={onPreviewCosmetics}
+        onCosmeticsChanged={onCosmeticsChanged}
+      />
     </div>
   );
 }

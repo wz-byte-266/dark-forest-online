@@ -37,6 +37,7 @@ const CATEGORY_STYLE = {
 export default function HandArea({
   gameState,
   selfPlayer,
+  cardSkin = 'card_default',
   showSecretStar,
   onToggleSecretStar,
   onPlayCard,
@@ -405,7 +406,7 @@ export default function HandArea({
                       setSelectedCardId((prev) => (prev === card.id ? null : card.id));
                     }
                   }}
-                  className={`relative flex h-[72px] md:h-[70px] w-[88px] md:w-[100px] shrink-0 flex-col justify-between rounded-xl border bg-gradient-to-b p-1.5 text-left transition-all cursor-pointer ${
+                  className={`df-card-base df-card-skin-${cardSkin} relative flex h-[72px] md:h-[70px] w-[88px] md:w-[100px] shrink-0 flex-col justify-between rounded-xl border bg-gradient-to-b p-1.5 text-left transition-all cursor-pointer ${
                     style.bg
                   } ${style.border} ${
                     isSelected
