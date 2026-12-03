@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Eye, Sparkles, BookOpen, WifiOff } from 'lucide-react';
+import { Eye, Sparkles, BookOpen, WifiOff, Trophy } from 'lucide-react';
 import {
   socket,
   getSessionId,
@@ -16,6 +16,7 @@ import HostControlBar from './components/HostControlBar';
 import ChatDrawer from './components/ChatDrawer';
 import DanmakuLayer from './components/DanmakuLayer';
 import MusicPlayer from './components/MusicPlayer';
+import StatsModal from './components/StatsModal';
 import {
   BroadcastResponseModal,
   BroadcastSelectModal,
@@ -26,6 +27,11 @@ import {
   BuildingDetailModal,
   RulesModal,
   GameOverModal,
+  PlayerTargetModal,
+  AllianceResponseModal,
+  AllianceActionModal,
+  PeaceResponseModal,
+  AllianceManageModal,
 } from './components/Modals';
 
 export default function App() {
@@ -37,9 +43,12 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [showSecretStar, setShowSecretStar] = useState(true);
   const [selectingTargetForCard, setSelectingTargetForCard] = useState(null);
+  const [selectingPlayerForCard, setSelectingPlayerForCard] = useState(null);
+  const [showAllianceModal, setShowAllianceModal] = useState(false);
   const [inspectPlayerId, setInspectPlayerId] = useState(null);
   const [showHostConsole, setShowHostConsole] = useState(false);
   const [showRules, setShowRules] = useState(false);
+  const [showStats, setShowStats] = useState(false);
   const [inspectedBuilding, setInspectedBuilding] = useState(null);
   const joinedCredsRef = useRef(loadJoinedCreds());
   const wasDisconnectedRef = useRef(false);
@@ -281,11 +290,22 @@ export default function App() {
   });
 
   const handlePlayCard = (card) => {
-    if (card.category === 'broadcast' || card.category === 'strike' || card.category === 'strategy') {
+    if (card.templateId === 'str_years_civilization' || card.templateId === 'str_eternal_alliance') {
+      setSelectingPlayerForCard(card);
+    } else if (card.category === 'broadcast' || card.category === 'strike' || card.category === 'strategy') {
       setSelectingTargetForCard(card);
     } else {
       emitAction('player_play_card', { cardId: card.id });
     }
+  };
+
+  const handleSelectPlayerTarget = (targetPlayerId) => {
+    if (!selectingPlayerForCard) return;
+    emitAction('player_play_card', {
+      cardId: selectingPlayerForCard.id,
+      targetPlayerId,
+    });
+    setSelectingPlayerForCard(null);
   };
 
   const handleSelectStar = (starId) => {
@@ -339,6 +359,13 @@ export default function App() {
           >
             <BookOpen className="h-3 w-3" /> 规则
           </button>
+          <button
+            type="button"
+            onClick={() => setShowStats(true)}
+            className="flex shrink-0 items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-950/40 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-900/50 cursor-pointer"
+          >
+            <Trophy className="h-3 w-3" /> 战绩
+          </button>
           {/* 占位避免被右上角悬浮聊天按钮遮挡 */}
           <div className="w-[68px] shrink-0" />
         </div>
@@ -373,6 +400,13 @@ export default function App() {
             className="ml-1 flex items-center gap-1 rounded-lg border border-cyan-500/30 bg-cyan-950/50 px-2 py-0.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-900/60 cursor-pointer"
           >
             <BookOpen className="h-3 w-3" /> 规则
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowStats(true)}
+            className="flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-950/40 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-900/50 cursor-pointer"
+          >
+            <Trophy className="h-3 w-3" /> 战绩
           </button>
           {gameState.currentEvent && (
             <span
@@ -463,6 +497,9 @@ export default function App() {
               });
             }}
             onEndTurn={() => emitAction('player_end_turn')}
+            onOpenAllianceModal={() => setShowAllianceModal(true)}
+            onRequestPeace={() => emitAction('player_request_peace')}
+            onSynthesizeStrike={(cardId) => emitAction('player_synthesize_strike', { cardId })}
           />
         )}
 
@@ -569,10 +606,50 @@ export default function App() {
         onClose={() => setInspectedBuilding(null)}
       />
       <RulesModal open={showRules} onClose={() => setShowRules(false)} />
+      <StatsModal
+        open={showStats}
+        onClose={() => setShowStats(false)}
+        currentNickname={gameState?.self?.nickname || ''}
+      />
       <GameOverModal
         gameState={gameState}
         isHost={isHost}
         onReset={() => emitAction('gm_reset_game')}
+        onOpenStats={() => setShowStats(true)}
+      />
+      <PlayerTargetModal
+        card={selectingPlayerForCard}
+        players={gameState.players}
+        selfPlayer={selfPlayer}
+        onSelect={handleSelectPlayerTarget}
+        onCancel={() => setSelectingPlayerForCard(null)}
+      />
+      <AllianceResponseModal
+        gameState={gameState}
+        selfPlayer={selfPlayer}
+        onRespond={(accept) => emitAction('player_respond_alliance', { accept })}
+      />
+      <AllianceActionModal
+        gameState={gameState}
+        selfPlayer={selfPlayer}
+        onRespond={(accept) => emitAction('player_respond_alliance_action', { accept })}
+      />
+      <PeaceResponseModal
+        gameState={gameState}
+        selfPlayer={selfPlayer}
+        onRespond={(accept) => emitAction('player_respond_peace', { accept })}
+      />
+      <AllianceManageModal
+        open={showAllianceModal}
+        gameState={gameState}
+        selfPlayer={selfPlayer}
+        allyPlayer={(gameState.players || []).find((p) => p.id === selfPlayer?.allyId) || null}
+        onClose={() => setShowAllianceModal(false)}
+        onRequestSwap={(myCardId, targetCardId) =>
+          emitAction('player_request_alliance_swap', { myCardId, targetCardId })
+        }
+        onRequestEnergy={(amount) => emitAction('player_request_alliance_energy', { amount })}
+        onBreakAlliance={() => emitAction('player_break_alliance')}
       />
     </div>
   );

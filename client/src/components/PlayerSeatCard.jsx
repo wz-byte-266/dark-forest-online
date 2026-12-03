@@ -50,8 +50,13 @@ export default function PlayerSeatCard({
       </div>
 
       {/* 特殊状态标签 */}
-      {(player.techLockTurns > 0 || player.blackDomainActive) && (
+      {(player.techLockTurns > 0 || player.blackDomainActive || player.allyId) && (
         <div className="flex flex-wrap gap-1">
+          {player.allyId && (
+            <span className="rounded bg-emerald-950/80 border border-emerald-500/40 px-1 py-0.5 text-[9px] text-emerald-300 leading-none">
+              🤝同盟
+            </span>
+          )}
           {player.techLockTurns > 0 && (
             <span className="rounded bg-rose-950/80 border border-rose-500/40 px-1 py-0.5 text-[9px] text-rose-300 leading-none">
               🔒锁死{player.techLockTurns}回合

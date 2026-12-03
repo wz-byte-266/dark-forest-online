@@ -46,6 +46,9 @@ export default function HandArea({
   onInspectBuilding,
   onRenameSelf,
   onEndTurn,
+  onOpenAllianceModal,
+  onRequestPeace,
+  onSynthesizeStrike,
 }) {
   const [selectedCardId, setSelectedCardId] = useState(null);
   const [swapMode, setSwapMode] = useState(false);
@@ -66,6 +69,14 @@ export default function HandArea({
   const canPlay = isMyTurn && !isFirstRound;
   const maxDiscards = gameState.maxDiscardsPerTurn ?? (isFirstRound ? 1 : 2);
   const remainingDiscards = Math.max(0, maxDiscards - (gameState.discardsThisTurn || 0));
+  const hasAlly = Boolean(selfPlayer.allyId);
+  const aliveCount = (gameState.players || []).filter((p) => p.alive).length;
+  const isTwoPlayerEndgame = gameState.status === 'playing' && aliveCount === 2;
+  const canRequestPeace =
+    isTwoPlayerEndgame &&
+    gameState.phase === 'action' &&
+    !gameState.pendingDeterrence &&
+    selfPlayer.alive;
 
   const selectedCard = (selfPlayer.hand || []).find((c) => c.id === selectedCardId) || null;
   const getEffectiveCost = (card) => {
@@ -299,6 +310,24 @@ export default function HandArea({
                 {gameState.status === 'waiting' ? '等待主持人开始游戏...' : '等待其他玩家行动...'}
               </span>
             )}
+            {hasAlly && selfPlayer.alive && (
+              <button
+                onClick={onOpenAllianceModal}
+                className="flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-950/70 px-2 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-900/70 cursor-pointer shrink-0"
+                title="查看盟友坐标手牌 / 换牌 / 转移能量 / 解除结盟"
+              >
+                🤝 盟友
+              </button>
+            )}
+            {canRequestPeace && (
+              <button
+                onClick={onRequestPeace}
+                className="flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-950/70 px-2 py-1 text-[11px] font-semibold text-amber-300 hover:bg-amber-900/70 cursor-pointer shrink-0"
+                title="仅剩 2 名玩家时可发起和谈，对方同意则直接双赢"
+              >
+                🕊️ 和谈
+              </button>
+            )}
           </div>
 
           {/* 选中卡牌详情与打出/弃置按钮 */}
@@ -331,6 +360,19 @@ export default function HandArea({
                   >
                     <Trash2 className="h-3 w-3" /> 弃置 ({remainingDiscards})
                   </button>
+                  {isTwoPlayerEndgame && (
+                    <button
+                      onClick={() => {
+                        onSynthesizeStrike(selectedCard.id);
+                        setSelectedCardId(null);
+                      }}
+                      disabled={isFirstRound || selfPlayer.energy < 2 || selfPlayer.strikeSynthesisUsedThisTurn}
+                      className="flex shrink-0 items-center gap-1 rounded bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white hover:bg-rose-500 disabled:opacity-40 cursor-pointer"
+                      title="2人残局限定（每回合限1次）：弃置选中手牌 + 2能量，随机抽取1张打击牌"
+                    >
+                      ⚔️ 换打击 (2⚡)
+                    </button>
+                  )}
                 </>
               )}
             </div>
@@ -489,6 +531,38 @@ export default function HandArea({
               >
                 <CheckCircle2 className="h-3.5 w-3.5" /> 结束回合
               </button>
+            </div>
+          )}
+          {isTwoPlayerEndgame && isMyTurn && !swapMode && selectedCard && (
+            <button
+              onClick={() => {
+                onSynthesizeStrike(selectedCard.id);
+                setSelectedCardId(null);
+              }}
+              disabled={isFirstRound || selfPlayer.energy < 2 || selfPlayer.strikeSynthesisUsedThisTurn}
+              className="w-full rounded-xl border border-rose-500/40 bg-rose-600/90 py-1.5 text-xs font-bold text-white hover:bg-rose-500 disabled:opacity-35 cursor-pointer"
+            >
+              ⚔️ 残局研发：弃此牌+2⚡ 随机抽1张打击牌{selfPlayer.strikeSynthesisUsedThisTurn ? '（本回合已用）' : ''}
+            </button>
+          )}
+          {(hasAlly || canRequestPeace) && selfPlayer.alive && (
+            <div className="flex items-center gap-1.5">
+              {hasAlly && (
+                <button
+                  onClick={onOpenAllianceModal}
+                  className="flex-1 rounded-xl border border-emerald-500/40 bg-emerald-950/70 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-900/70 cursor-pointer"
+                >
+                  🤝 盟友面板
+                </button>
+              )}
+              {canRequestPeace && (
+                <button
+                  onClick={onRequestPeace}
+                  className="flex-1 rounded-xl border border-amber-500/40 bg-amber-950/70 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-900/70 cursor-pointer"
+                >
+                  🕊️ 发起和谈
+                </button>
+              )}
             </div>
           )}
         </div>

@@ -27,9 +27,9 @@ export const STAR_METADATA = {
   9: { id: 9, name: '9号星系', tag: '边缘星系', x: 880, y: 340 },
 };
 
-// 完整手牌模板定义（共 101 张）
+// 完整手牌模板定义（共 116 张）
 export const CARD_TEMPLATES = [
-  // 1. 广播牌（28张）
+  // 1. 广播牌（30张）
   {
     templateId: 'bc_star_coop',
     name: '恒星广播（合作）',
@@ -94,14 +94,14 @@ export const CARD_TEMPLATES = [
     templateId: 'bc_no_answer',
     name: '不要回答！',
     category: 'broadcast',
-    cost: 3,
+    cost: 2,
     range: Infinity,
     intent: 'no_answer',
     count: 2,
     description: '仅可主动打出（不能用于回应广播），背面指定全图任意1个星系。若无人回应：其他所有玩家+1能量，自己-1能量（无能量则随机弃1张手牌，打出后0能量0手牌时不可打出）；若有人回应：结算时公布该回应者的模糊坐标（中央/外环/边缘）。',
   },
 
-  // 2. 打击牌（17张）
+  // 2. 打击牌（25张）
   {
     templateId: 'stk_thermonuclear',
     name: '热核打击',
@@ -109,7 +109,7 @@ export const CARD_TEMPLATES = [
     cost: 4,
     level: 1,
     strikeType: 'thermonuclear',
-    count: 4,
+    count: 6,
     description: '1级打击：若目标未防御则淘汰；若被防御，则随机摧毁目标星系上 1 个建设。',
   },
   {
@@ -163,8 +163,19 @@ export const CARD_TEMPLATES = [
     count: 3,
     description: '2级打击（速度2）：按优先级摧毁目标星系1张已打出的建设牌（防御类优先）；若无已打出建设，则随机摧毁手中1张建造牌；均无则失效，不能直接淘汰玩家。',
   },
+  {
+    templateId: 'stk_tachyon',
+    name: '快子突袭',
+    category: 'strike',
+    cost: 3,
+    level: 1,
+    speed: 2,
+    strikeType: 'tachyon',
+    count: 3,
+    description: '1级打击（速度2）：若目标未防御则淘汰；若被防御则无效（不摧毁建筑）。',
+  },
 
-  // 3. 建设牌（27张）
+  // 3. 建设牌（39张）
   {
     templateId: 'bld_solar',
     name: '太阳能阵列',
@@ -172,7 +183,7 @@ export const CARD_TEMPLATES = [
     cost: 2,
     energyPerTurn: 1,
     dependsOnStar: true,
-    count: 5,
+    count: 6,
     description: '回合开始能量+1（依赖恒星，恒星毁灭后失效）。',
   },
   {
@@ -182,8 +193,19 @@ export const CARD_TEMPLATES = [
     cost: 3,
     energyPerTurn: 1,
     dependsOnStar: false,
-    count: 4,
+    count: 6,
     description: '回合开始能量+1（不依赖恒星）。',
+  },
+  {
+    templateId: 'bld_dark_matter',
+    name: '暗物质收集器',
+    category: 'building',
+    cost: 4,
+    energyPerTurn: 1,
+    destroyedStarEnergyPerTurn: 2,
+    dependsOnStar: false,
+    count: 3,
+    description: '回合开始能量+1（不依赖恒星）；若所在星系恒星已被毁灭，改为每回合+2能量。',
   },
   {
     templateId: 'bld_antimatter',
@@ -273,7 +295,7 @@ export const CARD_TEMPLATES = [
     description: '免疫所有打击牌。从使用后的下一回合开始，无法打打击/广播牌、无法回应广播、无法获得任何能量，且每回合初需额外支付1能量维持（耗尽则死亡）。可主动拆除（当回合不可其他行动，下回合初解除）。',
   },
 
-  // 4. 策略牌（2张）
+  // 4. 策略牌（6张）
   {
     templateId: 'str_civilization_years',
     name: '给岁月以文明',
@@ -281,6 +303,22 @@ export const CARD_TEMPLATES = [
     cost: 1,
     count: 2,
     description: '指定任意1个恒星已毁灭（未被降维清除）的星系使其恒星复苏；但复苏后的星系内每位玩家最多只能拥有2个造物（已有≥2个时保留现状但无法新建）。',
+  },
+  {
+    templateId: 'str_years_civilization',
+    name: '给文明以岁月',
+    category: 'strategy',
+    cost: 1,
+    count: 2,
+    description: '复活一个已淘汰的指定玩家，复活在随机无玩家且未毁灭星体（若无则失败）。复活玩家获得4能量和5张牌，位次移至本轮最后，当轮参与出牌。',
+  },
+  {
+    templateId: 'str_eternal_alliance',
+    name: '永结同盟',
+    category: 'strategy',
+    cost: 2,
+    count: 2,
+    description: '申请与指定玩家结盟，同意结盟的被指定方也需支付2能量（能量不足则失败）；若对方拒绝，退回卡牌和能量。',
   },
 
   // 5. 特殊基础牌（16张）

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Sparkles, Shield, Eye, User, Lock, Clock } from 'lucide-react';
+import { Sparkles, Shield, Eye, User, Lock, Clock, Trophy } from 'lucide-react';
+import StatsModal from './StatsModal';
 
 const SAFE_ID_REGEX = /^[a-zA-Z0-9_\-\u4e00-\u9fa5]{1,16}$/;
 
@@ -10,6 +11,7 @@ export default function JoinScreen({ onJoin, error, pendingApproval, onCancelApp
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState('');
+  const [showStats, setShowStats] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -150,9 +152,18 @@ export default function JoinScreen({ onJoin, error, pendingApproval, onCancelApp
           >
             {submitting ? '正在提交...' : role === 'host' ? '进入房间' : '提交入房申请'}
           </button>
+
+          <button
+            type="button"
+            onClick={() => setShowStats(true)}
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-950/30 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-900/40 transition cursor-pointer"
+          >
+            <Trophy className="h-3.5 w-3.5" /> 查看战绩排行榜 & 玩家成就
+          </button>
         </form>
         )}
       </div>
+      <StatsModal open={showStats} onClose={() => setShowStats(false)} currentNickname={nickname} />
     </div>
   );
 }

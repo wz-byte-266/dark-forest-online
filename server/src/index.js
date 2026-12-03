@@ -27,6 +27,14 @@ import {
   selectBroadcastResponder,
   respondDeterrence,
   selectSwordholderTarget,
+  respondAlliance,
+  breakAlliance,
+  requestAllianceSwap,
+  requestAllianceEnergy,
+  respondAllianceAction,
+  requestPeace,
+  respondPeace,
+  synthesizeStrike,
   gmAdjustEnergy,
   gmForceDraw,
   gmForceDiscard,
@@ -51,6 +59,7 @@ import {
   musicTrackEnded,
 } from './gameState.js';
 import { searchNeteaseSongs, resolveNeteaseSong } from './musicService.js';
+import { getStatsOverview } from './statsService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -68,6 +77,14 @@ app.get('/api/map', (_req, res) => {
     stars: STAR_METADATA,
     adjacency: STAR_ADJACENCY,
   });
+});
+
+app.get('/api/stats', (_req, res) => {
+  try {
+    res.json({ ok: true, ...getStatsOverview() });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: '获取战绩统计失败' });
+  }
 });
 
 app.get('/api/music/search', async (req, res) => {
@@ -342,7 +359,7 @@ io.on('connection', (socket) => {
 
   socket.on('player_swap_cards', withPlayer((room, p, { cardIds }) => swapCards(room, p.id, cardIds)));
   socket.on('player_discard_card', withPlayer((room, p, { cardId }) => discardCard(room, p.id, cardId)));
-  socket.on('player_play_card', withPlayer((room, p, { cardId, targetStar }) => playCard(room, p.id, cardId, targetStar)));
+  socket.on('player_play_card', withPlayer((room, p, { cardId, targetStar, targetPlayerId }) => playCard(room, p.id, cardId, targetStar, targetPlayerId)));
   socket.on('player_rename_self', withPlayer((room, p, { newNickname }) => playerRenameSelf(room, p.id, newNickname)));
   socket.on('player_demolish_building', withPlayer((room, p, { buildingId }) => demolishBuilding(room, p.id, buildingId)));
   socket.on('player_end_turn', withPlayer((room, p) => {
@@ -355,6 +372,14 @@ io.on('connection', (socket) => {
   socket.on('player_select_broadcast_responder', withPlayer((room, p, { responderId }) => selectBroadcastResponder(room, p.id, responderId)));
   socket.on('player_respond_deterrence', withPlayer((room, p, payload) => respondDeterrence(room, p.id, payload)));
   socket.on('player_select_swordholder', withPlayer((room, p, { targetAttackerId }) => selectSwordholderTarget(room, p.id, targetAttackerId)));
+  socket.on('player_respond_alliance', withPlayer((room, p, { accept }) => respondAlliance(room, p.id, accept)));
+  socket.on('player_break_alliance', withPlayer((room, p) => breakAlliance(room, p.id)));
+  socket.on('player_request_alliance_swap', withPlayer((room, p, { myCardId, targetCardId }) => requestAllianceSwap(room, p.id, myCardId, targetCardId)));
+  socket.on('player_request_alliance_energy', withPlayer((room, p, { amount }) => requestAllianceEnergy(room, p.id, amount)));
+  socket.on('player_respond_alliance_action', withPlayer((room, p, { accept }) => respondAllianceAction(room, p.id, accept)));
+  socket.on('player_request_peace', withPlayer((room, p) => requestPeace(room, p.id)));
+  socket.on('player_respond_peace', withPlayer((room, p, { accept }) => respondPeace(room, p.id, accept)));
+  socket.on('player_synthesize_strike', withPlayer((room, p, { cardId }) => synthesizeStrike(room, p.id, cardId)));
 
   // ===== 公共音乐播放器（所有房间成员可点歌/删自己点的歌；房主可管理播放与歌单） =====
   const withAnyMember = (handler) => (payload = {}, cb) => {

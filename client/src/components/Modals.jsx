@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Radio, ShieldAlert, Trophy, X, Users, ArrowRightLeft, Pencil, KeyRound, BookOpen, Building2 } from 'lucide-react';
 
 export function BroadcastResponseModal({ gameState, selfPlayer, onRespond }) {
@@ -919,6 +919,9 @@ export function RulesModal({ open, onClose }) {
         <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs text-slate-300 leading-relaxed">
           <section className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-3">
             <h4 className="font-bold text-amber-300 mb-1">📋 更新日志</h4>
+            <p className="text-slate-200 leading-relaxed mb-1">
+              <strong>2026/12/03 更新：</strong>初始能量调整为 <strong>4 点</strong>，初始手牌与手牌上限调整为 <strong>5 张</strong>；<strong>特殊基础牌不再占用手牌上限</strong>。
+            </p>
             <p className="text-slate-200 leading-relaxed">
               <strong>2026/12/01 更新：</strong>新增卡牌「不要回答！」、「水滴突袭」、「执剑人」、「面壁者计划」、「低光速黑洞」、「给岁月以文明」；优化「科技锁死」费用与效果；新增对多次广播背刺者的制衡；新增突发事件。
             </p>
@@ -927,11 +930,11 @@ export function RulesModal({ open, onClose }) {
           <section>
             <h4 className="font-bold text-cyan-300 mb-1">一、开局与回合流程</h4>
             <ul className="list-disc pl-4 space-y-1">
-              <li>3~9 名玩家开局随机分配 1 个秘密母星（1~9号星系）、初始 <strong>4 张手牌</strong>、<strong>3 点能量</strong>。</li>
+              <li>3~9 名玩家开局随机分配 1 个秘密母星（1~9号星系）、初始 <strong>5 张手牌</strong>、<strong>4 点能量</strong>。</li>
               <li>每轮到自己回合开始时：自动 <strong>+1 基础能量</strong> + 面前有效发电建筑产电，并结算到期的在途打击。</li>
               <li><strong>第 1 轮限制</strong>：每位玩家第一回合<strong>不能出牌</strong>，只能选择弃/换 <strong>1 张</strong>手牌或直接结束回合。</li>
               <li>第 2 轮起回合内可自由进行多次操作（能量足够即可）：<strong>打出</strong>手牌、单张<strong>弃置</strong>或批量<strong>换牌</strong>（每回合最多 2 张）、<strong>拆除</strong>建筑（回收一半能量，向下取整）。出牌、弃牌或被摧毁手牌后均不立即补牌。</li>
-              <li>点击<strong>【结束回合】</strong>时将手牌补充至 <strong>4 张</strong>，随后切换至下一位玩家；牌堆耗尽时会将废牌区与桌面已翻开广播牌重洗。</li>
+              <li>点击<strong>【结束回合】</strong>时将手牌补充至 <strong>5 张</strong>（<strong>特殊基础牌不占用手牌上限</strong>），随后切换至下一位玩家；牌堆耗尽时会将废牌区与桌面已翻开广播牌重洗。</li>
               <li><strong>突发事件</strong>：由主持人手动预约，在下一轮轮首触发并持续 1 整轮的宇宙突发事件（如产能翻倍、全牌+1费、全员+1能量/摸1牌等）。</li>
             </ul>
           </section>
@@ -969,7 +972,10 @@ export function RulesModal({ open, onClose }) {
               <li><strong>掩体星环</strong>防 ≤2 级打击，<strong>量子幽灵</strong>防 ≤3 级打击（均为永久建筑，除非被摧毁/拆除）。</li>
               <li><strong>执剑人（5费）</strong>、<strong>面壁者计划（4费）</strong>、<strong>低光速黑洞（7费）</strong>：提供坐标反制、科技锁死减免与暗置建造、黑域免疫（每回合消耗 1 能量维持）等特殊策略。</li>
               <li><strong>策略牌（给岁月以文明，1费）</strong>：复苏任意被毁灭（未被降维）的恒星，复苏星系内每位玩家造物上限锁定为 2。</li>
-              <li><strong>威慑平衡</strong>：仅剩 2 名存活玩家且发生打击宣告时，被打击方可亮牌反击，攻方可选择妥协达成共同胜利。</li>
+              <li><strong>策略牌（给文明以岁月，1费）</strong>：复活一名已淘汰玩家至随机空置且恒星未毁灭的星系（4 能量、5 张牌，位次移至本轮最后且当轮参与出牌）。</li>
+              <li><strong>策略牌（永结同盟，2费）</strong>：申请与一名玩家结盟（对方同意也需付 2 能量，拒绝退还）。盟友间共享坐标与手牌、每回合额外 +1 能量（黑洞中不生效）、可申请换牌或转移 1~2 能量；随时可单方解除，互相攻击或淘汰时自动破裂。</li>
+              <li><strong>和谈与威慑平衡</strong>：仅剩 2 名存活玩家且未触发威慑平衡时，可点击「和谈」申请双赢；若发生打击宣告则触发威慑平衡。</li>
+              <li><strong>2 人残局武器研发</strong>：仅剩 2 名存活玩家时，每回合限 1 次，可选中 1 张手牌并支付 2 能量，从牌库（若无则从弃牌堆）随机抽取 1 张打击牌。</li>
             </ul>
           </section>
         </div>
@@ -979,9 +985,18 @@ export function RulesModal({ open, onClose }) {
   );
 }
 
-export function GameOverModal({ gameState, isHost, onReset }) {
+export function GameOverModal({ gameState, isHost, onReset, onOpenStats }) {
   const [dismissed, setDismissed] = useState(false);
+
+  useEffect(() => {
+    if (gameState.status !== 'ended') {
+      setDismissed(false);
+    }
+  }, [gameState.status]);
+
   if (gameState.status !== 'ended' || !gameState.winnerInfo || dismissed) return null;
+
+  const unlockedList = gameState.winnerInfo.unlockedAchievements || [];
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
@@ -991,7 +1006,22 @@ export function GameOverModal({ gameState, isHost, onReset }) {
         </div>
         <h3 className="text-lg font-bold text-slate-100 mb-2">对局结束</h3>
         <p className="text-sm text-amber-200 mb-4">{gameState.winnerInfo.message}</p>
-        <div className="flex items-center justify-center gap-2">
+
+        {unlockedList.length > 0 && (
+          <div className="mb-4 rounded-xl border border-purple-500/40 bg-purple-950/30 p-3 text-left">
+            <div className="text-xs font-bold text-purple-200 mb-1.5">🎖️ 本局解锁成就</div>
+            <div className="space-y-1.5 max-h-36 overflow-y-auto">
+              {unlockedList.map((entry) => (
+                <div key={entry.playerId || entry.nickname} className="text-[11px] text-slate-200">
+                  <span className="font-bold text-cyan-300">{entry.nickname}：</span>
+                  {entry.unlocked.map((a) => `${a.icon} ${a.name}`).join('、')}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-center gap-2">
           {isHost && (
             <button
               onClick={onReset}
@@ -1000,11 +1030,348 @@ export function GameOverModal({ gameState, isHost, onReset }) {
               重置对局
             </button>
           )}
+          {onOpenStats && (
+            <button
+              onClick={onOpenStats}
+              className="rounded-xl border border-amber-500/40 bg-amber-950/40 px-4 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-900/50 cursor-pointer"
+            >
+              🏆 排行榜与成就
+            </button>
+          )}
           <button
             onClick={() => setDismissed(true)}
             className="rounded-xl bg-slate-700 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-600 cursor-pointer"
           >
             查看桌面
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function PlayerTargetModal({ card, players, selfPlayer, onSelect, onCancel }) {
+  if (!card || !selfPlayer) return null;
+  const isRevive = card.templateId === 'str_years_civilization';
+  const candidates = (players || []).filter((p) => {
+    if (isRevive) return !p.alive;
+    return p.alive && p.id !== selfPlayer.id && !p.allyId;
+  });
+
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+      <div className="w-full max-w-md rounded-2xl border border-amber-500/50 bg-slate-900 p-5 shadow-2xl">
+        <div className="flex items-center justify-between mb-2">
+          <h3 className="text-base font-bold text-amber-300">
+            {isRevive ? '🕊️ 选择要复活的已淘汰玩家' : '🤝 选择申请结盟的玩家'}
+          </h3>
+          <button onClick={onCancel} className="text-slate-400 hover:text-slate-200 cursor-pointer">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <p className="text-xs text-slate-300 mb-3">{card.description}</p>
+        {candidates.length === 0 ? (
+          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-center text-xs text-slate-400 mb-3">
+            {isRevive ? '当前没有已淘汰的玩家可供复活' : '当前没有可结盟的玩家（对方可能已有盟友）'}
+          </div>
+        ) : (
+          <div className="space-y-2 max-h-60 overflow-y-auto mb-3">
+            {candidates.map((p) => (
+              <button
+                key={p.id}
+                onClick={() => onSelect(p.id)}
+                className="flex w-full items-center justify-between rounded-xl border border-amber-500/40 bg-amber-950/30 px-3 py-2 text-xs hover:bg-amber-900/40 cursor-pointer"
+              >
+                <span className="font-bold text-slate-100">{p.nickname}</span>
+                <span className="text-[11px] text-amber-300">
+                  {isRevive ? '点击复活' : `⚡${p.energy} · 点击申请`}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+        <button
+          onClick={onCancel}
+          className="w-full rounded-xl bg-slate-700 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-600 cursor-pointer"
+        >
+          取消
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function AllianceResponseModal({ gameState, selfPlayer, onRespond }) {
+  const pa = gameState.pendingAlliance;
+  if (gameState.phase !== 'alliance_response' || !pa || !selfPlayer || pa.targetId !== selfPlayer.id) {
+    return null;
+  }
+  const canAfford = selfPlayer.energy >= 2;
+
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+      <div className="w-full max-w-md rounded-2xl border border-emerald-500/60 bg-slate-900 p-5 shadow-2xl">
+        <h3 className="text-base font-bold text-emerald-300 mb-2">🤝 收到永结同盟申请</h3>
+        <p className="text-xs text-slate-300 mb-3">
+          玩家 <strong className="text-amber-300">{pa.initiatorName}</strong> 向你发出【永结同盟】邀请。同意结盟需支付{' '}
+          <strong className="text-amber-300">2 能量</strong>，双方将互相公开母星坐标与所有手牌。
+        </p>
+        {!canAfford && (
+          <p className="rounded-lg bg-rose-950/60 border border-rose-500/40 px-3 py-1.5 text-[11px] text-rose-300 mb-3">
+            你当前能量不足 2 点（当前 {selfPlayer.energy}），同意将导致结盟失败并退回对方卡牌。
+          </p>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={() => onRespond(true)}
+            className="rounded-xl bg-emerald-600 py-2 text-xs font-bold text-white hover:bg-emerald-500 cursor-pointer"
+          >
+            同意结盟 (-2⚡)
+          </button>
+          <button
+            onClick={() => onRespond(false)}
+            className="rounded-xl bg-slate-700 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-600 cursor-pointer"
+          >
+            拒绝（退回对方）
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function AllianceActionModal({ gameState, selfPlayer, onRespond }) {
+  const paa = gameState.pendingAllianceAction;
+  if (gameState.phase !== 'alliance_action_response' || !paa || !selfPlayer || paa.targetId !== selfPlayer.id) {
+    return null;
+  }
+
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+      <div className="w-full max-w-md rounded-2xl border border-emerald-500/60 bg-slate-900 p-5 shadow-2xl">
+        <h3 className="text-base font-bold text-emerald-300 mb-2">
+          {paa.type === 'swap' ? '🔄 盟友请求换牌' : '⚡ 盟友请求转移能量'}
+        </h3>
+        {paa.type === 'swap' ? (
+          <p className="text-xs text-slate-300 mb-4">
+            盟友 <strong className="text-amber-300">{paa.initiatorName}</strong> 想用{' '}
+            <strong className="text-cyan-300">【{paa.initiatorCardName}】</strong> 交换你手中的{' '}
+            <strong className="text-amber-300">【{paa.targetCardName}】</strong>。是否同意？
+          </p>
+        ) : (
+          <p className="text-xs text-slate-300 mb-4">
+            盟友 <strong className="text-amber-300">{paa.initiatorName}</strong> 请求你向其转移{' '}
+            <strong className="text-amber-300">{paa.amount} 点能量</strong>。是否同意？
+          </p>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={() => onRespond(true)}
+            className="rounded-xl bg-emerald-600 py-2 text-xs font-bold text-white hover:bg-emerald-500 cursor-pointer"
+          >
+            同意
+          </button>
+          <button
+            onClick={() => onRespond(false)}
+            className="rounded-xl bg-slate-700 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-600 cursor-pointer"
+          >
+            拒绝
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function PeaceResponseModal({ gameState, selfPlayer, onRespond }) {
+  const pp = gameState.pendingPeace;
+  if (gameState.phase !== 'peace_response' || !pp || !selfPlayer || pp.targetId !== selfPlayer.id) {
+    return null;
+  }
+
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+      <div className="w-full max-w-md rounded-2xl border border-amber-400/60 bg-slate-900 p-5 shadow-2xl">
+        <h3 className="text-base font-bold text-amber-300 mb-2">🕊️ 收到和谈请求</h3>
+        <p className="text-xs text-slate-300 mb-4">
+          场上仅剩 2 名玩家，<strong className="text-amber-300">{pp.initiatorName}</strong> 向你发起和谈！若同意，双方直接达成共同胜利；若拒绝，战争继续。
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={() => onRespond(true)}
+            className="rounded-xl bg-amber-500 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+          >
+            同意和谈（双赢）
+          </button>
+          <button
+            onClick={() => onRespond(false)}
+            className="rounded-xl bg-rose-700 py-2 text-xs font-bold text-white hover:bg-rose-600 cursor-pointer"
+          >
+            拒绝和谈（继续打）
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function AllianceManageModal({
+  open,
+  gameState,
+  selfPlayer,
+  allyPlayer,
+  onClose,
+  onRequestSwap,
+  onRequestEnergy,
+  onBreakAlliance,
+}) {
+  const [myCardId, setMyCardId] = useState(null);
+  const [allyCardId, setAllyCardId] = useState(null);
+
+  if (!open || !selfPlayer || !allyPlayer) return null;
+
+  const isMyTurn =
+    gameState.status === 'playing' &&
+    gameState.currentPlayerId === selfPlayer.id &&
+    gameState.phase === 'action' &&
+    selfPlayer.alive;
+  const canInteract = isMyTurn && !selfPlayer.allianceActionUsedThisTurn;
+  const blackDomainBlocked = selfPlayer.blackDomainActive || allyPlayer.blackDomainActive;
+
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+      <div className="w-full max-w-lg rounded-2xl border border-emerald-500/50 bg-slate-900 p-5 shadow-2xl max-h-[85vh] flex flex-col">
+        <div className="flex items-center justify-between mb-3">
+          <div>
+            <h3 className="text-base font-bold text-emerald-300">
+              🤝 盟友：{allyPlayer.nickname}（母星：{allyPlayer.starId ? `${allyPlayer.starId}号` : '?'} · ⚡{allyPlayer.energy}）
+            </h3>
+            <p className="text-[11px] text-slate-400">
+              互相公开坐标与手牌；非黑洞状态下每回合开始额外 +1 能量。
+            </p>
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-200 cursor-pointer">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="space-y-3 overflow-y-auto pr-1 text-xs">
+          {/* 盟友手牌 */}
+          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+            <div className="font-semibold text-slate-300 mb-2">
+              盟友手牌（{(allyPlayer.hand || []).length} 张）{canInteract ? '— 可点选 1 张用于换牌' : ''}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(allyPlayer.hand || []).map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  disabled={!canInteract}
+                  onClick={() => setAllyCardId((prev) => (prev === c.id ? null : c.id))}
+                  className={`rounded-lg border px-2 py-1 text-[11px] text-left transition cursor-pointer disabled:cursor-default ${
+                    allyCardId === c.id
+                      ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                      : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-500'
+                  }`}
+                  title={c.description}
+                >
+                  {c.name} ({c.cost}⚡)
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 自己手牌（用于换牌） */}
+          {canInteract && (
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+              <div className="font-semibold text-slate-300 mb-2">选择自己 1 张手牌与盟友交换</div>
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {(selfPlayer.hand || []).map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setMyCardId((prev) => (prev === c.id ? null : c.id))}
+                    className={`rounded-lg border px-2 py-1 text-[11px] transition cursor-pointer ${
+                      myCardId === c.id
+                        ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
+                        : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-500'
+                    }`}
+                  >
+                    {c.name} ({c.cost}⚡)
+                  </button>
+                ))}
+              </div>
+              <button
+                disabled={!myCardId || !allyCardId}
+                onClick={() => {
+                  onRequestSwap(myCardId, allyCardId);
+                  setMyCardId(null);
+                  setAllyCardId(null);
+                  onClose();
+                }}
+                className="w-full rounded-xl bg-cyan-600 py-1.5 text-xs font-bold text-white hover:bg-cyan-500 disabled:opacity-40 cursor-pointer"
+              >
+                发起换牌请求
+              </button>
+            </div>
+          )}
+
+          {/* 请求转移能量 */}
+          {canInteract && (
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+              <div className="font-semibold text-slate-300 mb-2">请求盟友向你转移能量</div>
+              {blackDomainBlocked ? (
+                <p className="text-[11px] text-violet-300">一方处于低光速黑洞状态，无法参与能量转移。</p>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    disabled={allyPlayer.energy < 1}
+                    onClick={() => {
+                      onRequestEnergy(1);
+                      onClose();
+                    }}
+                    className="rounded-xl bg-amber-600 py-1.5 text-xs font-bold text-white hover:bg-amber-500 disabled:opacity-40 cursor-pointer"
+                  >
+                    请求转移 1⚡
+                  </button>
+                  <button
+                    disabled={allyPlayer.energy < 2}
+                    onClick={() => {
+                      onRequestEnergy(2);
+                      onClose();
+                    }}
+                    className="rounded-xl bg-amber-600 py-1.5 text-xs font-bold text-white hover:bg-amber-500 disabled:opacity-40 cursor-pointer"
+                  >
+                    请求转移 2⚡
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {!isMyTurn && (
+            <p className="text-[11px] text-slate-400 text-center">仅在你的回合内可发起换牌或请求转移能量。</p>
+          )}
+          {isMyTurn && selfPlayer.allianceActionUsedThisTurn && (
+            <p className="text-[11px] text-amber-300 text-center">本回合已使用过盟友交互。</p>
+          )}
+        </div>
+
+        <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between gap-2">
+          <button
+            onClick={() => {
+              onBreakAlliance();
+              onClose();
+            }}
+            className="rounded-xl border border-rose-500/40 bg-rose-950/60 px-3 py-1.5 text-xs font-bold text-rose-300 hover:bg-rose-900/70 cursor-pointer"
+          >
+            💔 单方面解除同盟
+          </button>
+          <button
+            onClick={onClose}
+            className="rounded-xl bg-slate-700 px-4 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-600 cursor-pointer"
+          >
+            关闭
           </button>
         </div>
       </div>
