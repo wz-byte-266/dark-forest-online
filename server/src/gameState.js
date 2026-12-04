@@ -1296,9 +1296,8 @@ export function playCard(room, playerId, cardId, targetStar = null, targetPlayer
     }
   }
 
-  // 广播牌、打击牌与策略牌必须指定有效目标
-  const isPlayerTargetStrategy =
-    card.templateId === 'str_years_civilization' || card.templateId === 'str_eternal_alliance';
+  const isAllianceCard = card.templateId === 'str_eternal_alliance';
+  let allianceTarget;
 
   const getAvailableReviveStars = () => {
     const occupiedStars = new Set(
@@ -1312,29 +1311,23 @@ export function playCard(room, playerId, cardId, targetStar = null, targetPlayer
     );
   };
 
-  if (isPlayerTargetStrategy) {
-    if (card.templateId === 'str_years_civilization') {
-      const targetPlayer = room.players.find((p) => p.id === targetPlayerId && !p.alive);
-      if (!targetPlayer) {
-        return { error: '请选择一名已淘汰的玩家进行复活' };
-      }
-      if (getAvailableReviveStars().length === 0) {
-        return { error: '当前没有无玩家且恒星未毁灭的星系，复活失败' };
-      }
-    } else if (card.templateId === 'str_eternal_alliance') {
-      if (current.allyId) {
-        return { error: '你已经拥有盟友，每人至多拥有 1 个盟友' };
-      }
-      const targetPlayer = room.players.find(
-        (p) => p.id === targetPlayerId && p.alive && p.id !== current.id
-      );
-      if (!targetPlayer) {
-        return { error: '请选择一名存活的其他玩家申请结盟' };
-      }
-      if (targetPlayer.allyId) {
-        return { error: '对方已有盟友，无法结盟' };
-      }
+  if (card.templateId === 'str_years_civilization') {
+    const targetPlayer = room.players.find((p) => p.id === targetPlayerId && !p.alive);
+    if (!targetPlayer) {
+      return { error: '请选择一名已淘汰的玩家进行复活' };
     }
+    if (getAvailableReviveStars().length === 0) {
+      return { error: '当前没有无玩家且恒星未毁灭的星系，复活失败' };
+    }
+  } else if (isAllianceCard) {
+    if (current.allyId) {
+      return { error: '你已经拥有盟友，每人至多拥有 1 个盟友' };
+    }
+    const candidates = room.players.filter((p) => p.alive && p.id !== current.id && !p.allyId);
+    if (candidates.length === 0) {
+      return { error: '当前没有可结盟的玩家' };
+    }
+    allianceTarget = candidates[Math.floor(Math.random() * candidates.length)];
   } else if (card.category === 'broadcast' || card.category === 'strike' || card.category === 'strategy') {
     const tStar = Number(targetStar);
     if (!STAR_METADATA[tStar] || room.clearedStars.includes(tStar)) {
@@ -1621,21 +1614,20 @@ export function playCard(room, playerId, cardId, targetStar = null, targetPlayer
       return { ok: true };
     }
 
-    if (card.templateId === 'str_eternal_alliance') {
-      const targetPlayer = room.players.find((p) => p.id === targetPlayerId && p.alive);
+    if (isAllianceCard) {
       room.phase = 'alliance_response';
       room.pendingAlliance = {
         initiatorId: current.id,
         initiatorName: current.nickname,
-        targetId: targetPlayer.id,
-        targetName: targetPlayer.nickname,
+        targetId: allianceTarget.id,
+        targetName: allianceTarget.nickname,
         card,
         effectiveCost,
       };
       addChatMessage(room, {
         senderName: '系统',
         senderRole: 'system',
-        text: `🤝 【${current.nickname}】向【${targetPlayer.nickname}】打出了【${card.name}】，等待对方回应结盟申请！`,
+        text: `🤝 【${current.nickname}】打出了【${card.name}】，随机向【${allianceTarget.nickname}】发出结盟申请！`,
         type: 'alert',
       });
       return { ok: true };

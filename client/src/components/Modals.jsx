@@ -843,7 +843,7 @@ const CARD_COMPENDIUM = [
     cards: [
       { name: '给岁月以文明', count: 2, cost: '1⚡', tag: '策略', desc: '复苏任意1个恒星已毁灭（未被降维清除）的星系；复苏星系内每位玩家造物上限锁定为2（已有≥2个时保留现状但无法新建）。' },
       { name: '给文明以岁月', count: 2, cost: '1⚡', tag: '策略', desc: '复活1名已淘汰的指定玩家至随机空置且恒星未毁灭的星系（无满足条件星系则失败）；复活玩家获4能量5手牌，位次移至本轮最后且当轮参与出牌。' },
-      { name: '永结同盟', count: 2, cost: '2⚡', tag: '策略 · 结盟', desc: '申请与指定玩家结盟，对方同意结盟也需支付2能量（不足则失败）；若对方拒绝，退回卡牌和能量。' },
+      { name: '永结同盟', count: 2, cost: '2⚡', tag: '策略 · 结盟', desc: '随机向一位存活且没有盟友的其他玩家发出结盟申请。对方同意结盟也需支付2能量（不足则失败）；若对方拒绝，退回卡牌和能量。' },
     ],
   },
   {
@@ -995,7 +995,7 @@ export function RulesModal({ open, onClose }) {
           <section>
             <h4 className="font-bold text-amber-300 mb-1">五、结盟系统与残局机制</h4>
             <ul className="list-disc pl-4 space-y-1">
-              <li><strong>建立同盟（永结同盟，2费）</strong>：每位玩家至多拥有 <strong>1 个盟友</strong>。发起方支付 2 能量申请结盟，被指定方同意也需支付 2 能量（能量不足则失败）；若对方拒绝，退回卡牌与能量。</li>
+              <li><strong>建立同盟（永结同盟，2费）</strong>：每位玩家至多拥有 <strong>1 个盟友</strong>。发起方支付 2 能量，随机向一位存活且没有盟友的其他玩家发出申请。受邀方同意也需支付 2 能量（能量不足则失败）；若对方拒绝，退回卡牌与能量。</li>
               <li><strong>结盟共享（限制）</strong>：结盟后双方互相暴露自己的<strong>真实星系坐标</strong>与<strong>所有手牌</strong>。</li>
               <li><strong>结盟加成</strong>：结盟后下一回合开始，若上一回合未相互攻击，双方额外 <strong>+1 能量</strong>（低光速黑洞状态不可获取）；轮到自己回合时，每回合可申请与盟友<strong>交换 1 张手牌</strong>或请求盟友<strong>转移 1~2 点能量</strong>（黑洞状态不可使用）。</li>
               <li><strong>结盟破裂</strong>：随时可单方手动解除同盟；若一方对盟友所在星系发动打击牌，或一方被淘汰，同盟自动破裂。</li>
@@ -1107,20 +1107,16 @@ export function GameOverModal({ gameState, isHost, onReset, onOpenStats }) {
   );
 }
 
-export function PlayerTargetModal({ card, players, selfPlayer, onSelect, onCancel }) {
-  if (!card || !selfPlayer) return null;
-  const isRevive = card.templateId === 'str_years_civilization';
-  const candidates = (players || []).filter((p) => {
-    if (isRevive) return !p.alive;
-    return p.alive && p.id !== selfPlayer.id && !p.allyId;
-  });
+export function PlayerTargetModal({ card, players, onSelect, onCancel }) {
+  if (!card) return null;
+  const candidates = (players || []).filter((p) => !p.alive);
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
       <div className="w-full max-w-md rounded-2xl border border-amber-500/50 bg-slate-900 p-5 shadow-2xl">
         <div className="flex items-center justify-between mb-2">
           <h3 className="text-base font-bold text-amber-300">
-            {isRevive ? '🕊️ 选择要复活的已淘汰玩家' : '🤝 选择申请结盟的玩家'}
+            🕊️ 选择要复活的已淘汰玩家
           </h3>
           <button onClick={onCancel} className="text-slate-400 hover:text-slate-200 cursor-pointer">
             <X className="h-4 w-4" />
@@ -1129,7 +1125,7 @@ export function PlayerTargetModal({ card, players, selfPlayer, onSelect, onCance
         <p className="text-xs text-slate-300 mb-3">{card.description}</p>
         {candidates.length === 0 ? (
           <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-center text-xs text-slate-400 mb-3">
-            {isRevive ? '当前没有已淘汰的玩家可供复活' : '当前没有可结盟的玩家（对方可能已有盟友）'}
+            当前没有已淘汰的玩家可供复活
           </div>
         ) : (
           <div className="space-y-2 max-h-60 overflow-y-auto mb-3">
@@ -1141,7 +1137,7 @@ export function PlayerTargetModal({ card, players, selfPlayer, onSelect, onCance
               >
                 <span className="font-bold text-slate-100">{p.nickname}</span>
                 <span className="text-[11px] text-amber-300">
-                  {isRevive ? '点击复活' : `⚡${p.energy} · 点击申请`}
+                  点击复活
                 </span>
               </button>
             ))}

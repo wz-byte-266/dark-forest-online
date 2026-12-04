@@ -359,7 +359,9 @@ export default function App() {
   });
 
   const handlePlayCard = (card) => {
-    if (card.templateId === 'str_years_civilization' || card.templateId === 'str_eternal_alliance') {
+    if (card.templateId === 'str_eternal_alliance') {
+      emitAction('player_play_card', { cardId: card.id });
+    } else if (card.templateId === 'str_years_civilization') {
       setSelectingPlayerForCard(card);
     } else if (card.category === 'broadcast' || card.category === 'strike' || card.category === 'strategy') {
       setSelectingTargetForCard(card);
@@ -698,7 +700,6 @@ export default function App() {
       <PlayerTargetModal
         card={selectingPlayerForCard}
         players={gameState.players}
-        selfPlayer={selfPlayer}
         onSelect={handleSelectPlayerTarget}
         onCancel={() => setSelectingPlayerForCard(null)}
       />
