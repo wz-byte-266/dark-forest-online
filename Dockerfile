@@ -10,6 +10,7 @@ RUN cd server && npm ci --omit=dev
 COPY client/package*.json ./client/
 RUN cd client && npm ci
 COPY client ./client
+COPY pic ./pic
 RUN cd client && npm run build
 
 # 拷贝服务端源码

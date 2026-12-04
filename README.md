@@ -38,5 +38,9 @@ cd ../server && node src/index.js
 根目录已提供 [Dockerfile](Dockerfile)，默认监听 `7860` 端口（可直接用于 Hugging Face Spaces 等容器平台）：
 ```bash
 docker build -t dark-forest-online .
-docker run -p 7860:7860 dark-forest-online
+docker run -p 7860:7860 -v dark-forest-data:/app/server/data dark-forest-online
 ```
+
+战绩、积分、已购装扮和当前装备保存在服务端的 `server/data/stats.json`。重建 Docker 容器时继续使用同一个数据卷即可保留这些记录。已有容器如果未挂载数据卷，请先把旧的 `stats.json` 复制到持久目录，再替换容器。
+
+部署平台提供其他持久目录时，将环境变量 `STATS_FILE` 指向该目录下的 JSON 文件，例如 `/data/stats.json`。

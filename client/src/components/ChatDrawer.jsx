@@ -120,7 +120,7 @@ function ChatDrawer({
     return (
       <button
         onClick={() => setOpen(true)}
-        className="fixed top-2 right-2 z-30 flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-900/85 backdrop-blur-md px-3 py-1.5 text-xs font-semibold text-slate-200 shadow-lg hover:bg-slate-800 cursor-pointer"
+        className="df-channel-trigger fixed top-2 right-2 z-30 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-slate-200 hover:text-white hover:underline cursor-pointer"
       >
         <MessageSquare className="h-3.5 w-3.5 text-cyan-400" />
         <span>频道</span>
@@ -147,8 +147,8 @@ function ChatDrawer({
       }
       className={
         inline
-          ? 'relative flex h-full w-full flex-col rounded-xl border border-cyan-500/30 bg-slate-950/95 shadow-lg overflow-hidden'
-          : 'fixed z-30 flex flex-col rounded-2xl border border-slate-700/80 bg-slate-950/95 shadow-2xl'
+          ? 'df-chat-panel relative flex h-full w-full flex-col rounded-xl border border-cyan-500/30 bg-slate-950/60 shadow-lg overflow-hidden'
+          : 'df-chat-panel fixed z-30 flex flex-col rounded-2xl border border-slate-700/80 bg-slate-950/60 shadow-2xl'
       }
     >
       {/* 标题栏（悬浮模式可拖动，内嵌模式固定） */}

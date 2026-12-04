@@ -1,5 +1,6 @@
 node_modules
 server/node_modules
+server/data
 client/node_modules
 client/dist
 .git

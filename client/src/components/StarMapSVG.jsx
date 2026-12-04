@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { ZoomIn, ZoomOut, RotateCcw, StickyNote, Eraser } from 'lucide-react';
+import { ZoomIn, ZoomOut, RotateCcw, StickyNote, Eraser, Settings } from 'lucide-react';
 
 const STAR_NODES = {
   1: { id: 1, label: '1', tag: '边缘', x: 120, y: 280 },
@@ -62,6 +62,7 @@ function StarMapSVG({
   selectingTargetForCard,
   onSelectStar,
   onCancelTarget,
+  onOpenSettings,
 }) {
   const [scale, setScale] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -171,12 +172,12 @@ function StarMapSVG({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
-      className="df-themed-starmap relative flex h-full w-full items-center justify-center overflow-hidden rounded-2xl border border-slate-800/70 bg-slate-950/70 shadow-inner touch-none cursor-grab active:cursor-grabbing"
+      className="df-themed-starmap relative flex h-full w-full items-center justify-center overflow-hidden touch-none cursor-grab active:cursor-grabbing"
     >
       {/* 右下角手动缩放控制条 */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
-        className="absolute bottom-2 right-2 z-20 flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-900/90 backdrop-blur-md p-1 shadow-lg"
+        className="df-map-tools absolute bottom-2 right-2 z-20 flex items-center gap-1 rounded-xl bg-slate-950/50 backdrop-blur-sm p-1"
       >
         <button
           type="button"
@@ -218,6 +219,15 @@ function StarMapSVG({
             <Eraser className="h-3.5 w-3.5" />
           </button>
         )}
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          aria-label="背景模糊度设置"
+          title="背景模糊度设置"
+          className="rounded-lg p-1.5 text-slate-200 hover:bg-slate-800 cursor-pointer"
+        >
+          <Settings className="h-3.5 w-3.5" />
+        </button>
       </div>
 
       {/* 左下角提示：可点击星系写私人备注 */}
@@ -339,7 +349,7 @@ function StarMapSVG({
         </defs>
 
         {/* 背景星云 */}
-        <rect x="0" y="0" width="1000" height="560" fill="url(#nebulaGlow)" />
+        <rect className="df-map-nebula" x="0" y="0" width="1000" height="560" fill="url(#nebulaGlow)" />
 
         {/* 星际连线 */}
         {STAR_EDGES.map(([a, b]) => {
@@ -447,6 +457,7 @@ function StarMapSVG({
 
               {/* 节点主体圆 */}
               <circle
+                className={!isCleared && !isDestroyed ? 'df-star-ring' : undefined}
                 cx={node.x}
                 cy={node.y}
                 r={33}
@@ -455,6 +466,16 @@ function StarMapSVG({
                 strokeWidth={isMyStar ? 4.5 : 3}
                 filter={!isCleared ? 'url(#glow)' : undefined}
               />
+              {!isCleared && !isDestroyed && (
+                <circle
+                  className="df-star-shimmer"
+                  cx={node.x}
+                  cy={node.y}
+                  r={33}
+                  pathLength={100}
+                  aria-hidden="true"
+                />
+              )}
 
               {/* 星系编号 */}
               <text
@@ -470,6 +491,7 @@ function StarMapSVG({
 
               {/* 星系标签 */}
               <text
+                className="df-star-label"
                 x={node.x}
                 y={node.y + 54}
                 textAnchor="middle"

@@ -43,7 +43,7 @@ export default function JoinScreen({
   };
 
   return (
-    <div className="df-app-bg relative flex h-full w-full items-center justify-center p-4 overflow-y-auto">
+    <div className="df-app-bg df-join-screen relative flex h-full w-full items-center justify-center p-4 overflow-y-auto">
       <div className="df-themed-panel w-full max-w-md rounded-2xl border border-slate-800/80 bg-slate-900/80 backdrop-blur-xl p-6 shadow-2xl shadow-cyan-950/30">
         <div className="flex items-center gap-3 mb-5">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-cyan-500/15 border border-cyan-400/30 text-cyan-400">
@@ -157,7 +157,7 @@ export default function JoinScreen({
           <button
             type="submit"
             disabled={submitting || !nickname.trim()}
-            className="w-full rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 py-2.5 text-sm font-bold text-white shadow-lg shadow-cyan-500/20 hover:from-cyan-400 hover:to-blue-500 disabled:opacity-50 transition cursor-pointer"
+            className="df-join-submit w-full rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 py-2.5 text-sm font-bold text-white shadow-lg shadow-cyan-500/20 hover:from-cyan-400 hover:to-blue-500 disabled:opacity-50 transition cursor-pointer"
           >
             {submitting ? '正在提交...' : role === 'host' ? '进入房间' : '提交入房申请'}
           </button>

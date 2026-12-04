@@ -13,7 +13,7 @@ import {
   Check,
   Palette,
   Layers,
-  Zap,
+  User,
 } from 'lucide-react';
 
 const RARITY_STYLES = {
@@ -38,6 +38,12 @@ const RARITY_STYLES = {
     card: 'border-amber-400/50 bg-amber-950/30 shadow-sm shadow-amber-500/10',
   },
 };
+
+const SHOP_CATEGORIES = [
+  { id: 'theme', label: '界面美化', icon: Palette },
+  { id: 'card', label: '手牌美化', icon: Layers },
+  { id: 'profile', label: '玩家名片美化', icon: User },
+];
 
 function formatTime(ts) {
   if (!ts) return '';
@@ -72,7 +78,7 @@ export default function StatsModal({
   // 商城状态
   const [shopData, setShopData] = useState(null);
   const [shopLoading, setShopLoading] = useState(false);
-  const [shopFilter, setShopFilter] = useState('all'); // 'all' | 'theme' | 'card'
+  const [shopFilter, setShopFilter] = useState('theme');
   const [shopActionLoading, setShopActionLoading] = useState('');
   const [shopFeedback, setShopFeedback] = useState({ type: '', text: '' });
   const [previewOverride, setPreviewOverride] = useState({ theme: null, card: null });
@@ -117,6 +123,7 @@ export default function StatsModal({
   useEffect(() => {
     if (open) {
       setTab(initialTab);
+      setShopFilter('theme');
       setPreviewOverride({ theme: null, card: null });
       setShopFeedback({ type: '', text: '' });
       fetchStats();
@@ -177,7 +184,10 @@ export default function StatsModal({
       setShopData((prev) => (prev ? { ...prev, profile: json.profile } : prev));
       setPreviewOverride((prev) => ({ ...prev, [item.type]: null }));
       if (onCosmeticsChanged) onCosmeticsChanged(json.profile);
-      setShopFeedback({ type: 'success', text: `已购买并装备「${item.name}」！` });
+      setShopFeedback({
+        type: 'success',
+        text: `已${item.price === 0 ? '领取' : '购买'}并装备「${item.name}」`,
+      });
     } catch (err) {
       setShopFeedback({ type: 'error', text: err.message || '购买失败' });
     } finally {
@@ -235,12 +245,31 @@ export default function StatsModal({
 
   if (!open) return null;
 
+  if (previewOverride.theme) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-end justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <button
+          type="button"
+          autoFocus
+          onClick={() => setPreviewOverride((prev) => ({ ...prev, theme: null }))}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') setPreviewOverride((prev) => ({ ...prev, theme: null }));
+          }}
+          className="df-themed-panel flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-slate-100 shadow-lg cursor-pointer"
+        >
+          <X className="size-4" /> 结束预览 · 返回商城
+        </button>
+      </div>
+    );
+  }
+
   const endingsList = data?.endingMeta ? Object.values(data.endingMeta) : [];
   const lowerCurrent = (currentNickname || '').trim().toLowerCase();
+  const shopItems = (shopData?.catalog || []).filter((item) => item.type === shopFilter);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm p-3 sm:p-4">
-      <div className="flex w-full max-w-3xl max-h-[90dvh] flex-col rounded-2xl border border-cyan-500/40 bg-slate-900 shadow-2xl shadow-cyan-950/40 overflow-hidden">
+      <div className="df-themed-panel flex w-full max-w-3xl max-h-[90dvh] flex-col rounded-2xl border border-cyan-500/40 bg-slate-900 shadow-2xl shadow-cyan-950/40 overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3 shrink-0">
           <div className="flex items-center gap-2">
@@ -337,13 +366,13 @@ export default function StatsModal({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-4">
-          {error && (
+          {error && tab !== 'shop' && (
             <div className="rounded-xl border border-rose-500/40 bg-rose-950/40 p-4 text-center text-xs text-rose-300">
               {error}
             </div>
           )}
 
-          {!error && !data && loading && (
+          {!error && !data && loading && tab !== 'shop' && (
             <div className="py-12 text-center text-xs text-slate-400">正在加载宇宙档案...</div>
           )}
 
@@ -501,13 +530,13 @@ export default function StatsModal({
             </div>
           )}
 
-          {!error && tab === 'shop' && (
+          {tab === 'shop' && (
             <div className="space-y-4">
               {/* 顶部积分余额 & 获取说明 */}
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-slate-950/70 px-3.5 py-2.5">
                 <div className="flex items-center gap-2.5 text-xs">
                   <span className="rounded-lg bg-amber-500/15 border border-amber-400/30 px-2 py-1 font-bold text-amber-300">
-                    ✨ 积分余额：{shopData?.profile?.points ?? 0}
+                    ✨ 积分余额：{shopData?.profile?.points ?? '—'}
                   </span>
                   <span className="text-slate-400">
                     当前账号：
@@ -521,16 +550,76 @@ export default function StatsModal({
                 </span>
               </div>
 
-              {/* 正在建设中占位卡片 */}
-              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-700/80 bg-slate-950/50 px-6 py-14 text-center">
-                <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-500/30 bg-amber-500/10 text-2xl">
-                  🚧
-                </div>
-                <h3 className="text-base font-bold text-slate-100 mb-1.5">积分商城正在建设中</h3>
-                <p className="max-w-md text-xs leading-relaxed text-slate-400">
-                  对局积分已经开始正常累计，后续将陆续上线更精致的界面主题、卡牌外观与公屏特效，敬请期待！
-                </p>
+              <div className="flex flex-wrap gap-2" aria-label="装扮分类">
+                {SHOP_CATEGORIES.map(({ id, label, icon: Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={shopFilter === id}
+                    onClick={() => setShopFilter(id)}
+                    className="flex items-center gap-1.5 rounded-lg border border-slate-700 px-2.5 py-2 text-xs text-slate-300 aria-pressed:border-violet-400/60 aria-pressed:bg-violet-400/15 aria-pressed:text-violet-100 cursor-pointer"
+                  >
+                    <Icon className="size-3.5" /> {label}
+                  </button>
+                ))}
               </div>
+              {shopFeedback.text && (
+                <p role="status" className={shopFeedback.type === 'error' ? 'text-sm text-rose-300' : 'text-sm text-emerald-300'}>
+                  {shopFeedback.text}
+                </p>
+              )}
+              {shopLoading ? (
+                <p className="py-8 text-center text-sm text-slate-400">正在加载装扮…</p>
+              ) : !shopData ? (
+                <button type="button" onClick={fetchShop} className="text-sm text-cyan-300 underline cursor-pointer">
+                  重新加载商城
+                </button>
+              ) : shopItems.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-slate-700 py-10 text-center text-sm text-slate-400">
+                  暂无可用装扮
+                </p>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {shopItems.map((item) => {
+                    const equipped = equippedCosmetics[item.type] === item.id;
+                    const owned = isHost || shopData.profile.unlockedCosmetics.includes(item.id);
+                    return (
+                      <article key={item.id} className="flex flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-950/70">
+                        <div className="df-theme-cover aspect-[16/7]" data-art={item.id} />
+                        <div className="flex flex-1 flex-col gap-2 p-3.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-base font-bold text-slate-100">{item.name}</h3>
+                            <span className="shrink-0 text-xs text-violet-200">
+                              {equipped ? '使用中' : owned ? '已拥有' : item.price === 0 ? '免费' : `${item.price} 积分`}
+                            </span>
+                          </div>
+                          <p className="flex-1 text-xs leading-relaxed text-slate-400">{item.description}</p>
+                          <div className="flex gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => togglePreviewItem(item)}
+                              className="flex min-h-9 items-center gap-1.5 rounded-lg border border-violet-400/35 px-3 text-xs font-semibold text-violet-100 hover:bg-violet-500/15 cursor-pointer"
+                            >
+                              <Eye className="size-3.5" /> 预览
+                            </button>
+                            {!equipped && (
+                              <button
+                                type="button"
+                                disabled={Boolean(shopActionLoading)}
+                                onClick={() => owned ? handleEquipItem(item) : handleBuyItem(item)}
+                                className="flex min-h-9 items-center gap-1.5 rounded-lg bg-violet-700 px-3 text-xs font-semibold text-white hover:bg-violet-600 disabled:opacity-50 cursor-pointer"
+                              >
+                                <Check className="size-3.5" />
+                                {shopActionLoading === item.id ? '处理中…' : owned ? '装备' : item.price === 0 ? '免费领取并装备' : '购买并装备'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 

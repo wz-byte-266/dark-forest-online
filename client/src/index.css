@@ -70,7 +70,6 @@
 [data-theme="theme_default"] {
   --df-bg: radial-gradient(ellipse at center, #0f172a 0%, #020617 55%, #000000 100%);
   --df-panel-bg: rgba(15, 23, 42, 0.82);
-  --df-starmap-bg: rgba(2, 6, 23, 0.7);
   --df-panel-border: rgba(51, 65, 85, 0.75);
   --df-accent: #22d3ee;
   --df-accent-glow: rgba(34, 211, 238, 0.25);
@@ -79,7 +78,6 @@
 [data-theme="theme_redcoast"] {
   --df-bg: radial-gradient(ellipse at center, #3b240c 0%, #1c1004 58%, #090501 100%);
   --df-panel-bg: rgba(41, 25, 10, 0.88);
-  --df-starmap-bg: rgba(24, 14, 5, 0.65);
   --df-panel-border: rgba(245, 158, 11, 0.52);
   --df-accent: #f59e0b;
   --df-accent-glow: rgba(245, 158, 11, 0.34);
@@ -88,7 +86,6 @@
 [data-theme="theme_crimson"] {
   --df-bg: radial-gradient(ellipse at center, #450d1a 0%, #1f050b 58%, #080103 100%);
   --df-panel-bg: rgba(44, 10, 19, 0.88);
-  --df-starmap-bg: rgba(26, 5, 10, 0.65);
   --df-panel-border: rgba(244, 63, 94, 0.52);
   --df-accent: #fb7185;
   --df-accent-glow: rgba(244, 63, 94, 0.35);
@@ -97,7 +94,6 @@
 [data-theme="theme_foil"] {
   --df-bg: radial-gradient(ellipse at center, #253347 0%, #0f172a 60%, #060a14 100%);
   --df-panel-bg: rgba(22, 32, 48, 0.84);
-  --df-starmap-bg: rgba(15, 23, 42, 0.58);
   --df-panel-border: rgba(203, 213, 225, 0.52);
   --df-accent: #e2e8f0;
   --df-accent-glow: rgba(226, 232, 240, 0.28);
@@ -106,7 +102,6 @@
 [data-theme="theme_neon"] {
   --df-bg: radial-gradient(ellipse at center, #2f1454 0%, #14082b 58%, #05010d 100%);
   --df-panel-bg: rgba(31, 13, 58, 0.86);
-  --df-starmap-bg: rgba(17, 7, 36, 0.64);
   --df-panel-border: rgba(217, 70, 239, 0.58);
   --df-accent: #22d3ee;
   --df-accent-glow: rgba(232, 121, 249, 0.38);
@@ -115,6 +110,63 @@
 .df-app-bg {
   background: var(--df-bg);
   transition: background 0.35s ease;
+}
+
+[data-theme="theme_shattered_night"] {
+  --df-bg: linear-gradient(145deg, #0c10238c, #16183133 52%, #0d1023b3),
+    var(--df-shattered-art) center / cover no-repeat #11162c;
+  --df-panel-bg: #15182ee8;
+  --df-panel-border: #aea0df66;
+  --df-accent: #cfc2ff;
+  --df-accent-glow: #9c86e55c;
+}
+
+:root {
+  --df-shattered-art: url("../../pic/bg1-1.png");
+}
+
+@media (orientation: portrait) {
+  :root {
+    --df-shattered-art: url("../../pic/bg1-2.png");
+  }
+}
+
+.df-theme-cover {
+  background: radial-gradient(ellipse, #17243e, #050917 72%);
+}
+
+.df-theme-cover[data-art="theme_shattered_night"] {
+  background: var(--df-shattered-art) center 36% / cover no-repeat #11162c;
+}
+
+[data-theme="theme_shattered_night"] .df-themed-panel {
+  --color-cyan-200: #eee4ff;
+  --color-cyan-300: #dfd2ff;
+  --color-cyan-400: var(--df-accent);
+  --color-cyan-500: #a28ada;
+  --color-cyan-900: #393056;
+  --color-cyan-950: #25203d;
+  --color-slate-100: #f7f1ff;
+  --color-slate-400: #bdafd7;
+  --color-slate-700: #565075;
+  --color-slate-800: #37304f;
+  --color-slate-950: #0e1227;
+}
+
+[data-theme="theme_shattered_night"] .df-join-submit {
+  background: linear-gradient(112deg, #53478f, #714567);
+  box-shadow: 0 5px 20px #9979d94d;
+}
+
+[data-theme="theme_shattered_night"] .df-join-submit:enabled:hover {
+  background: linear-gradient(112deg, #6556a5, #865579);
+}
+
+@media (min-width: 768px) and (orientation: landscape) {
+  [data-theme="theme_shattered_night"] .df-join-screen {
+    justify-content: flex-start;
+    padding-inline: clamp(2rem, 7vw, 8rem);
+  }
 }
 
 /* 主题氛围叠层 */
@@ -163,17 +215,117 @@
   box-shadow: inset 0 0 100px rgba(225, 29, 72, 0.16);
 }
 
-/* 主题适配的面板与星图调色覆盖 */
+/* 主题适配的面板调色覆盖 */
 [data-theme]:not([data-theme="theme_default"]) .df-themed-panel {
   background-color: var(--df-panel-bg) !important;
   border-color: var(--df-panel-border) !important;
   box-shadow: 0 4px 24px -6px var(--df-accent-glow);
 }
 
-[data-theme]:not([data-theme="theme_default"]) .df-themed-starmap {
-  background-color: var(--df-starmap-bg) !important;
-  border-color: var(--df-panel-border) !important;
-  box-shadow: inset 0 0 48px -12px var(--df-accent-glow), 0 4px 24px -8px var(--df-accent-glow);
+[data-theme="theme_shattered_night"] .df-game-board {
+  --df-bg: var(--df-shattered-art) center / cover no-repeat #11162c;
+}
+
+[data-theme="theme_shattered_night"] .df-map-nebula {
+  display: none;
+}
+
+[data-theme="theme_shattered_night"] :is(.df-hand-area, .df-player-seat, .df-host-controls, .df-chat-panel) {
+  background-color: #15162e80;
+}
+
+.df-game-board .df-themed-starmap::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  backdrop-filter: blur(var(--df-map-blur));
+  mask-image: linear-gradient(to right, transparent, black 24px, black calc(100% - 24px), transparent),
+    linear-gradient(to bottom, transparent, black 24px, black calc(100% - 24px), transparent);
+  mask-composite: intersect;
+}
+
+.df-game-board :is(.df-hand-area, .df-host-controls) {
+  backdrop-filter: blur(var(--df-hand-blur));
+}
+
+.df-game-board .df-player-seat {
+  backdrop-filter: blur(var(--df-seat-blur));
+}
+
+.df-game-board .df-chat-panel {
+  backdrop-filter: blur(var(--df-chat-blur));
+}
+
+[data-map-clear="true"] .df-themed-starmap::before,
+[data-map-clear="true"] .df-map-nebula {
+  display: none;
+}
+
+[data-map-clear="true"] .df-map-tools,
+[data-hand-clear="true"] :is(.df-hand-area, .df-host-controls, .df-host-console-overlay),
+[data-seat-clear="true"] .df-player-seat,
+[data-chat-clear="true"] .df-chat-panel {
+  background-color: transparent;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+[data-chat-clear="true"] .df-chat-panel {
+  border-color: transparent;
+}
+
+.df-game-board :is(.df-hand-area, .df-player-seat) {
+  border-color: transparent !important;
+}
+
+.df-game-header,
+.df-channel-trigger {
+  filter: drop-shadow(0 1px 3px #070817);
+}
+
+.df-game-board .df-player-seat.ring-2 {
+  --tw-ring-color: transparent;
+}
+
+[data-theme="theme_shattered_night"] .df-star-ring {
+  fill: #251840d6;
+  stroke: #bd91ff;
+}
+
+.df-star-shimmer {
+  display: none;
+  pointer-events: none;
+}
+
+[data-theme="theme_shattered_night"] .df-star-shimmer {
+  display: inline;
+  fill: none;
+  stroke: #f8e6ff;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 12 88;
+  filter: drop-shadow(0 0 4px #ba8aff);
+  animation: df-star-shimmer 4s linear infinite;
+}
+
+[data-theme="theme_shattered_night"] .df-star-label {
+  paint-order: stroke;
+  stroke: #171328;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+@keyframes df-star-shimmer {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="theme_shattered_night"] .df-star-shimmer {
+    animation: none;
+  }
 }
 
 /* =========================================================

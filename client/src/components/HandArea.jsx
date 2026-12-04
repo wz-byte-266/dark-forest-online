@@ -106,7 +106,7 @@ export default function HandArea({
   };
 
   return (
-    <div className="flex flex-col md:flex-row h-full w-full items-stretch gap-1.5 md:gap-2 rounded-2xl border border-slate-800/80 bg-slate-900/85 backdrop-blur-md p-1.5">
+    <div className="df-hand-area flex flex-col md:flex-row h-full w-full items-stretch gap-1.5 md:gap-2 rounded-2xl border border-slate-800/80 bg-slate-900/85 backdrop-blur-md p-1.5">
       {/* 左侧（移动端顶部）：自己名字、个人坐标、能量、建造牌 */}
       <div className="flex w-full md:w-48 shrink-0 flex-col justify-between gap-1 border-b md:border-b-0 md:border-r border-slate-800 pb-1 md:pb-0 md:pr-1.5">
         <div className="flex items-center justify-between gap-1.5 md:flex-col md:items-stretch md:gap-1">

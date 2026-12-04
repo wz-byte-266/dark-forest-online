@@ -187,7 +187,22 @@ export const DEFAULT_EQUIPPED_COSMETICS = {
   card: 'card_default',
 };
 
-export const COSMETICS_CATALOG = [];
+export const COSMETICS_CATALOG = [
+  {
+    id: 'theme_shattered_night',
+    type: 'theme',
+    name: '碎镜星夜',
+    description: '深靛夜空、银紫碎晶与一缕绯红。横屏与竖屏各有独立的背景构图。',
+    price: 199,
+  },
+  {
+    id: DEFAULT_EQUIPPED_COSMETICS.theme,
+    type: 'theme',
+    name: '黑暗森林',
+    description: '原始深空渐变与青蓝界面。',
+    price: 0,
+  },
+];
 
 const COSMETIC_BY_ID = new Map(COSMETICS_CATALOG.map((item) => [item.id, item]));
 
@@ -240,18 +255,30 @@ function loadStore() {
   }
 }
 
-function saveStore() {
+function saveStore(nextStore = store) {
   try {
     const dir = path.dirname(STATS_FILE);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
     const tmpFile = `${STATS_FILE}.tmp`;
-    fs.writeFileSync(tmpFile, JSON.stringify(store, null, 2), 'utf-8');
+    fs.writeFileSync(tmpFile, JSON.stringify(nextStore, null, 2), 'utf-8');
     fs.renameSync(tmpFile, STATS_FILE);
+    return true;
   } catch (err) {
     console.error('⚠️ 保存持久化战绩文件失败:', err.message);
+    return false;
   }
+}
+
+function persistShopRecord(record) {
+  const nextStore = {
+    ...store,
+    players: { ...store.players, [record.key]: record },
+  };
+  if (!saveStore(nextStore)) return false;
+  store = nextStore;
+  return true;
 }
 
 function ensurePlayerCosmetics(rec) {
@@ -562,15 +589,18 @@ export function buyCosmetic(nickname, itemId) {
     return { error: `积分不足（需要 ${item.price} 积分，当前 ${rec.points || 0} 积分）` };
   }
 
-  rec.points -= item.price;
-  rec.unlockedCosmetics.push(item.id);
-  rec.equippedCosmetics[item.type] = item.id;
-  saveStore();
+  const updated = {
+    ...rec,
+    points: rec.points - item.price,
+    unlockedCosmetics: [...rec.unlockedCosmetics, item.id],
+    equippedCosmetics: { ...rec.equippedCosmetics, [item.type]: item.id },
+  };
+  if (!persistShopRecord(updated)) throw new Error('无法保存商城购买记录');
 
   return {
     ok: true,
     item,
-    profile: buildPlayerShopProfile(cleanName, rec),
+    profile: buildPlayerShopProfile(cleanName, updated),
   };
 }
 
@@ -592,12 +622,15 @@ export function equipCosmetic(nickname, itemId) {
     return { error: '尚未解锁该装扮' };
   }
 
-  rec.equippedCosmetics[item.type] = item.id;
-  saveStore();
+  const updated = {
+    ...rec,
+    equippedCosmetics: { ...rec.equippedCosmetics, [item.type]: item.id },
+  };
+  if (!persistShopRecord(updated)) throw new Error('无法保存装扮状态');
 
   return {
     ok: true,
     item,
-    profile: buildPlayerShopProfile(cleanName, rec),
+    profile: buildPlayerShopProfile(cleanName, updated),
   };
 }

@@ -17,6 +17,7 @@ import ChatDrawer from './components/ChatDrawer';
 import DanmakuLayer from './components/DanmakuLayer';
 import MusicPlayer from './components/MusicPlayer';
 import StatsModal from './components/StatsModal';
+import BlurSettings, { BLUR_AREAS, loadBlurSettings, saveBlurSettings } from './components/BlurSettings';
 import {
   BroadcastResponseModal,
   BroadcastSelectModal,
@@ -61,6 +62,16 @@ export default function App() {
   });
   const [previewCosmetics, setPreviewCosmetics] = useState(null);
   const activeCosmetics = previewCosmetics || equippedCosmetics;
+  const [showBlurSettings, setShowBlurSettings] = useState(false);
+  const [blurSettings, setBlurSettings] = useState(loadBlurSettings);
+  const blurValues = Object.fromEntries(BLUR_AREAS.map(({ id, defaultBlur, shatteredBlur }) => [
+    id,
+    blurSettings[id] ?? (activeCosmetics.theme === 'theme_shattered_night' ? shatteredBlur : defaultBlur),
+  ]));
+
+  useEffect(() => {
+    saveBlurSettings(blurSettings);
+  }, [blurSettings]);
 
   const handleCosmeticsChanged = (profile) => {
     if (!profile?.equippedCosmetics) return;
@@ -406,10 +417,30 @@ export default function App() {
   );
 
   return (
-    <div className="df-app-bg relative flex h-[100dvh] w-screen flex-col justify-between p-1.5 md:p-2 gap-1 md:gap-1.5 overflow-hidden">
+    <div
+      className="df-app-bg df-game-board relative flex h-[100dvh] w-screen flex-col justify-between p-1.5 md:p-2 gap-1 md:gap-1.5 overflow-hidden"
+      data-map-clear={blurValues.map === 0}
+      data-hand-clear={blurValues.hand === 0}
+      data-seat-clear={blurValues.seat === 0}
+      data-chat-clear={blurValues.chat === 0}
+      style={{
+        '--df-map-blur': `${blurValues.map}px`,
+        '--df-hand-blur': `${blurValues.hand}px`,
+        '--df-seat-blur': `${blurValues.seat}px`,
+        '--df-chat-blur': `${blurValues.chat}px`,
+      }}
+    >
+      {showBlurSettings && (
+        <BlurSettings
+          values={blurValues}
+          onChange={(id, value) => setBlurSettings((previous) => ({ ...previous, [id]: value }))}
+          onReset={() => setBlurSettings({})}
+          onClose={() => setShowBlurSettings(false)}
+        />
+      )}
       {/* 移动端竖屏顶部：状态栏 + 全部其他玩家横向滑动条 */}
       <div className="flex md:hidden flex-col gap-1 shrink-0">
-        <div className="df-themed-panel flex items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-900/80 backdrop-blur-md px-2.5 py-1 text-[11px]">
+        <div className="df-game-header flex items-center justify-between gap-2 px-2.5 py-1 text-[11px]">
           <div className="flex items-center gap-1.5 min-w-0">
             <Sparkles className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
             <span className="font-bold text-slate-100 truncate">
@@ -426,14 +457,14 @@ export default function App() {
           <button
             type="button"
             onClick={() => setShowRules(true)}
-            className="flex shrink-0 items-center gap-1 rounded-lg border border-cyan-500/30 bg-cyan-950/50 px-2 py-0.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-900/60 cursor-pointer"
+            className="flex shrink-0 items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold text-cyan-200 hover:text-white hover:underline cursor-pointer"
           >
             <BookOpen className="h-3 w-3" /> 规则
           </button>
           <button
             type="button"
             onClick={() => openStatsModal('leaderboard')}
-            className="flex shrink-0 items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-950/40 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-900/50 cursor-pointer"
+            className="flex shrink-0 items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:text-white hover:underline cursor-pointer"
           >
             <Trophy className="h-3 w-3" /> 战绩
           </button>
@@ -458,7 +489,7 @@ export default function App() {
       {/* 桌面端顶部信息条 + 顶部环绕玩家 */}
       <div className="hidden md:flex items-start justify-between gap-2 shrink-0 min-h-[42px]">
         {/* 左上角房间信息 + 规则按钮 */}
-        <div className="df-themed-panel flex items-center gap-2 rounded-xl border border-slate-800/80 bg-slate-900/80 backdrop-blur-md px-3 py-1.5 text-xs shrink-0">
+        <div className="df-game-header flex items-center gap-2 px-3 py-1.5 text-xs shrink-0">
           <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
           <span className="font-bold text-slate-100">黑暗森林</span>
           <span className="text-slate-500">|</span>
@@ -468,14 +499,14 @@ export default function App() {
           <button
             type="button"
             onClick={() => setShowRules(true)}
-            className="ml-1 flex items-center gap-1 rounded-lg border border-cyan-500/30 bg-cyan-950/50 px-2 py-0.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-900/60 cursor-pointer"
+            className="ml-1 flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold text-cyan-200 hover:text-white hover:underline cursor-pointer"
           >
             <BookOpen className="h-3 w-3" /> 规则
           </button>
           <button
             type="button"
             onClick={() => openStatsModal('leaderboard')}
-            className="flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-950/40 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-900/50 cursor-pointer"
+            className="flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:text-white hover:underline cursor-pointer"
           >
             <Trophy className="h-3 w-3" /> 战绩
           </button>
@@ -508,6 +539,7 @@ export default function App() {
             selectingTargetForCard={selectingTargetForCard}
             onSelectStar={handleSelectStar}
             onCancelTarget={() => setSelectingTargetForCard(null)}
+            onOpenSettings={() => setShowBlurSettings(true)}
           />
         </div>
       </div>
@@ -530,6 +562,7 @@ export default function App() {
             selectingTargetForCard={selectingTargetForCard}
             onSelectStar={handleSelectStar}
             onCancelTarget={() => setSelectingTargetForCard(null)}
+            onOpenSettings={() => setShowBlurSettings(true)}
           />
         </div>
 

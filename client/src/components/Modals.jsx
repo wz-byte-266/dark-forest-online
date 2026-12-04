@@ -371,8 +371,8 @@ export function HostConsoleModal({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
-      <div className="flex max-h-[88vh] w-full max-w-3xl flex-col rounded-2xl border border-indigo-500/50 bg-slate-900 shadow-2xl">
+    <div className="df-host-console-overlay fixed inset-0 z-40 flex items-center justify-center bg-slate-950/25 p-4">
+      <div className="df-host-controls flex max-h-[88vh] w-full max-w-3xl flex-col rounded-2xl bg-slate-950/60 shadow-2xl">
         {/* 头部 */}
         <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3">
           <div className="flex items-center gap-2">
