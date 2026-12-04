@@ -1135,7 +1135,7 @@ export function advanceTurn(room) {
           addChatMessage(room, {
             senderName: '系统',
             senderRole: 'system',
-            text: `🔄 第 ${room.roundNumber} 轮：轮到【${nextPlayer.nickname}】行动（🕳️ 处于低光速黑洞中，无法获取能量，支付 1 点维持能量，剩余 ${nextPlayer.energy}）。`,
+            text: `🔄 第 ${room.roundNumber} 轮：轮到【${nextPlayer.nickname}】行动（🕳️ 低光速黑洞停止回合产能，支付 1 点维持能量，剩余 ${nextPlayer.energy}）。`,
             type: 'system',
           });
         } else {
@@ -1170,16 +1170,12 @@ export function advanceTurn(room) {
           gained += perTurn * prodMultiplier;
         }
       }
-      const hasAlly = Boolean(nextPlayer.allyId && room.players.some((p) => p.id === nextPlayer.allyId && p.alive));
-      if (hasAlly) {
-        gained += 1;
-      }
       nextPlayer.energy += gained;
 
       addChatMessage(room, {
         senderName: '系统',
         senderRole: 'system',
-        text: `🔄 第 ${room.roundNumber} 轮：轮到【${nextPlayer.nickname}】行动（能量 +${gained}${hasAlly ? '，含盟友 +1' : ''}，当前 ${nextPlayer.energy}）。`,
+        text: `🔄 第 ${room.roundNumber} 轮：轮到【${nextPlayer.nickname}】行动（能量 +${gained}，当前 ${nextPlayer.energy}）。`,
         type: 'system',
       });
     }
@@ -1466,10 +1462,11 @@ export function playCard(room, playerId, cardId, targetStar = null, targetPlayer
       if (ally && ally.starId === tStar) {
         current.allyId = null;
         ally.allyId = null;
+        current.energy += 2;
         addChatMessage(room, {
           senderName: '系统',
           senderRole: 'system',
-          text: `💔 【${current.nickname}】向盟友【${ally.nickname}】所在星系发动了【${card.name}】，同盟自动破裂！`,
+          text: `💔 【${current.nickname}】向盟友【${ally.nickname}】所在星系发动了【${card.name}】，同盟破裂，背刺方获得 2 点能量！`,
           type: 'alert',
         });
       }
@@ -2100,6 +2097,7 @@ export function breakAlliance(room, playerId) {
   if (ally) {
     ally.allyId = null;
   }
+  player.energy += 2;
   if (
     room.pendingAllianceAction &&
     (room.pendingAllianceAction.initiatorId === player.id ||
@@ -2113,7 +2111,7 @@ export function breakAlliance(room, playerId) {
   addChatMessage(room, {
     senderName: '系统',
     senderRole: 'system',
-    text: `💔 【${player.nickname}】单方面解除了与【${ally ? ally.nickname : '未知'}】的同盟关系！`,
+    text: `💔 【${player.nickname}】单方面解除了与【${ally ? ally.nickname : '未知'}】的同盟关系，获得 2 点能量！`,
     type: 'alert',
   });
   return { ok: true };

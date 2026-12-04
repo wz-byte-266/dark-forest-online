@@ -833,7 +833,7 @@ const CARD_COMPENDIUM = [
       { name: '监听基地', count: 2, cost: '2⚡', tag: '不依赖恒星', desc: '所在星系接收广播后可免除强制回应，自由保持静默。' },
       { name: '执剑人', count: 2, cost: '5⚡', tag: '不依赖恒星 · 1次', desc: '受到非降维打击结算时触发并废弃（被淘汰也生效）：公开攻击者真实坐标；同时被多人攻击时任选1位公布。' },
       { name: '面壁者计划', count: 2, cost: '4⚡', tag: '不依赖恒星', desc: '永久使科技锁死回合-1（可叠加）；下1张建设牌背面暗置，直到被毁灭。' },
-      { name: '低光速黑洞', count: 2, cost: '7⚡', tag: '不依赖恒星', desc: '免疫所有打击；下回合起禁打打击/广播（也无法回应）、无法获取任何能量、每回合初支付1能量维持（耗尽死亡）；可主动拆除（不返还能量），拆除当回合禁其他行动，下回合初解除。' },
+      { name: '低光速黑洞', count: 2, cost: '7⚡', tag: '不依赖恒星', desc: '免疫所有打击；下回合起禁打打击/广播（也无法回应）、仅可通过单方解盟获得能量、每回合初支付1能量维持（耗尽死亡）；可主动拆除（不返还能量），拆除当回合禁其他行动，下回合初解除。' },
     ],
   },
   {
@@ -997,8 +997,8 @@ export function RulesModal({ open, onClose }) {
             <ul className="list-disc pl-4 space-y-1">
               <li><strong>建立同盟（永结同盟，2费）</strong>：每位玩家至多拥有 <strong>1 个盟友</strong>。发起方支付 2 能量，随机向一位存活且没有盟友的其他玩家发出申请。受邀方同意也需支付 2 能量（能量不足则失败）；若对方拒绝，退回卡牌与能量。</li>
               <li><strong>结盟共享（限制）</strong>：结盟后双方互相暴露自己的<strong>真实星系坐标</strong>与<strong>所有手牌</strong>。</li>
-              <li><strong>结盟加成</strong>：结盟后下一回合开始，若上一回合未相互攻击，双方额外 <strong>+1 能量</strong>（低光速黑洞状态不可获取）；轮到自己回合时，每回合可申请与盟友<strong>交换 1 张手牌</strong>或请求盟友<strong>转移 1~2 点能量</strong>（黑洞状态不可使用）。</li>
-              <li><strong>结盟破裂</strong>：随时可单方手动解除同盟；若一方对盟友所在星系发动打击牌，或一方被淘汰，同盟自动破裂。</li>
+              <li><strong>盟友协作</strong>：轮到自己回合时，每回合可申请与盟友<strong>交换 1 张手牌</strong>或请求盟友<strong>转移 1~2 点能量</strong>（黑洞状态不可使用）。</li>
+              <li><strong>结盟破裂</strong>：率先手动解除同盟或对盟友所在星系发动打击牌的一方立即获得 <strong>2 点能量</strong>，双方解除同盟。一方被淘汰时自动解除同盟，无背刺奖励。</li>
               <li><strong>和谈与威慑平衡</strong>：仅剩 2 名存活玩家且未触发威慑平衡时，可点击「和谈」申请双赢；若发生打击宣告则触发威慑平衡（双方妥协可达成共同胜利）。</li>
               <li><strong>2 人残局武器研发</strong>：仅剩 2 名存活玩家时，每回合限 1 次，可选中 1 张手牌并支付 2 能量，从牌库（若无则从弃牌堆）随机抽取 1 张打击牌。</li>
             </ul>
@@ -1418,7 +1418,7 @@ export function AllianceManageModal({
             }}
             className="rounded-xl border border-rose-500/40 bg-rose-950/60 px-3 py-1.5 text-xs font-bold text-rose-300 hover:bg-rose-900/70 cursor-pointer"
           >
-            💔 单方面解除同盟
+            💔 单方面解除同盟 (+2⚡)
           </button>
           <button
             onClick={onClose}
