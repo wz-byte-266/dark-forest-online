@@ -7,6 +7,7 @@ import {
 } from './constants.js';
 import { getShortestDistance, getStarsWithinRange } from './mapUtils.js';
 import { getPublicProfileSkin, recordMatchResult } from './statsService.js';
+import { loadMusicPlaylist, saveMusicPlaylist } from './musicPlaylistStore.js';
 
 function createEmptyMatchStats() {
   return {
@@ -75,12 +76,11 @@ export function getOrCreateRoom(roomId = 'default') {
       chatMessages: [], // [{ id, senderName, senderRole, text, type, timestamp }]
       _unsentChats: [],
       music: {
-        queue: [], // [{ id, songId, title, artist, album, duration, cover, src, addedById, addedByName, addedByRole, addedAt }]
+        ...loadMusicPlaylist(roomId),
         currentIndex: 0,
         isPlaying: false,
         position: 0,
         updatedAt: Date.now(),
-        mode: 'all', // 'all' | 'one' | 'shuffle'
       },
     });
   }
@@ -645,31 +645,22 @@ function stripHidden(cards) {
   });
 }
 
-function applyTechLock(room, attackerName, cardName, targetStar, immediate = false) {
-  const victims = room.players.filter((p) => p.alive && p.starId === targetStar);
+function applyTechLock(room, attackerName, cardName, target) {
   const logParts = [
-    immediate
-      ? `💥 【${attackerName}】向 ${targetStar} 号星系发动【${cardName}】（立即生效）！`
-      : `💥 【${cardName}】（${attackerName} 发射）抵达 ${targetStar} 号星系！`,
+    `💥 【${attackerName}】向玩家【${target.nickname}】发动【${cardName}】（立即生效）！`,
   ];
 
-  if (victims.length === 0) {
-    logParts.push('该星系暂无文明，打击落空。');
+  if (isImmuneInBlackDomain(target)) {
+    logParts.push(`🕳️ 【${target.nickname}】处于【低光速黑洞】中，免疫了【${cardName}】！`);
   } else {
-    for (const v of victims) {
-      if (isImmuneInBlackDomain(v)) {
-        logParts.push(`🕳️ 【${v.nickname}】处于【低光速黑洞】中，免疫了【${cardName}】！`);
-        continue;
-      }
-      const duration = Math.max(0, 3 - (v.wallfacerStacks || 0));
-      if (duration === 0) {
-        logParts.push(`🛡️ 【${v.nickname}】受【面壁者计划】永久减免，免疫了本次【${cardName}】！`);
-      } else {
-        v.techLockTurns = Math.max(v.techLockTurns || 0, duration);
-        logParts.push(
-          `🔒 【${v.nickname}】遭到科技锁死，接下来 ${v.techLockTurns} 个回合已打出的所有建设造物失效（面壁者计划除外），且无法打出手中建设牌！`
-        );
-      }
+    const duration = Math.max(0, 3 - (target.wallfacerStacks || 0));
+    if (duration === 0) {
+      logParts.push(`🛡️ 【${target.nickname}】受【面壁者计划】永久减免，免疫了本次【${cardName}】！`);
+    } else {
+      target.techLockTurns = Math.max(target.techLockTurns || 0, duration);
+      logParts.push(
+        `🔒 【${target.nickname}】遭到科技锁死，接下来 ${target.techLockTurns} 个回合已打出的所有建设造物失效（面壁者计划除外），且无法打出手中建设牌！`
+      );
     }
   }
   addChatMessage(room, {
@@ -704,9 +695,9 @@ export function resolveStrike(room, strikeId) {
     `💥 【${strike.cardName}】（${strike.attackerName} 发射）抵达 ${targetStar} 号星系！`,
   ];
 
-  // 科技锁死：只弃置手中与面前所有建造牌，不影响生存
   if (strike.strikeType === 'tech_lock') {
-    applyTechLock(room, strike.attackerName, strike.cardName, targetStar, false);
+    const target = room.players.find((p) => p.alive && p.id === strike.targetPlayerId);
+    if (target) applyTechLock(room, strike.attackerName, strike.cardName, target);
     return { ok: true };
   }
 
@@ -1301,6 +1292,7 @@ export function playCard(room, playerId, cardId, targetStar = null, targetPlayer
 
   const isAllianceCard = card.templateId === 'str_eternal_alliance';
   let allianceTarget;
+  let techLockTarget;
 
   const getAvailableReviveStars = () => {
     const occupiedStars = new Set(
@@ -1322,6 +1314,9 @@ export function playCard(room, playerId, cardId, targetStar = null, targetPlayer
     if (getAvailableReviveStars().length === 0) {
       return { error: '当前没有无玩家且恒星未毁灭的星系，复活失败' };
     }
+  } else if (card.strikeType === 'tech_lock') {
+    techLockTarget = room.players.find((p) => p.id === targetPlayerId && p.alive && p.id !== current.id);
+    if (!techLockTarget) return { error: '请选择一名其他存活玩家作为科技锁死目标' };
   } else if (isAllianceCard) {
     if (current.allyId) {
       return { error: '你已经拥有盟友，每人至多拥有 1 个盟友' };
@@ -1461,19 +1456,20 @@ export function playCard(room, playerId, cardId, targetStar = null, targetPlayer
     if (card.strikeType === 'dimensional') {
       current.matchStats.dimensionalUsed += 1;
     }
-    const tStar = Number(targetStar);
+    const tStar = techLockTarget ? null : Number(targetStar);
     room.discardPile.push(card);
 
+    const targetLabel = techLockTarget ? `玩家【${techLockTarget.nickname}】` : `${tStar} 号星系`;
     if (current.allyId) {
       const ally = room.players.find((p) => p.id === current.allyId);
-      if (ally && ally.starId === tStar) {
+      if (ally && (techLockTarget ? ally.id === techLockTarget.id : ally.starId === tStar)) {
         current.allyId = null;
         ally.allyId = null;
         current.energy += 2;
         addChatMessage(room, {
           senderName: '系统',
           senderRole: 'system',
-          text: `💔 【${current.nickname}】向盟友【${ally.nickname}】所在星系发动了【${card.name}】，同盟破裂，背刺方获得 2 点能量！`,
+          text: `💔 【${current.nickname}】向${techLockTarget ? `盟友【${ally.nickname}】` : `盟友【${ally.nickname}】所在星系`}发动了【${card.name}】，同盟破裂，背刺方获得 2 点能量！`,
           type: 'alert',
         });
       }
@@ -1482,7 +1478,7 @@ export function playCard(room, playerId, cardId, targetStar = null, targetPlayer
     const alivePlayers = room.players.filter((p) => p.alive);
     if (alivePlayers.length === 2) {
       const defender = alivePlayers.find((p) => p.id !== current.id);
-      if (defender && defender.starId === tStar) {
+      if (defender && (techLockTarget ? defender.id === techLockTarget.id : defender.starId === tStar)) {
         room.phase = 'deterrence_defender';
         room.pendingDeterrence = {
           attackerId: current.id,
@@ -1491,20 +1487,21 @@ export function playCard(room, playerId, cardId, targetStar = null, targetPlayer
           defenderName: defender.nickname,
           strikeCard: card,
           targetStar: tStar,
+          targetPlayerId: techLockTarget?.id,
           defenderDeclaredCard: null,
           defenderTargetStar: null,
         };
         addChatMessage(room, {
           senderName: '系统',
           senderRole: 'system',
-          text: `⚠️ 【威慑平衡】触发！仅剩 2 名玩家，【${current.nickname}】精准锁定 ${tStar} 号星系发动【${card.name}】！等待【${defender.nickname}】选择是否亮牌威慑反击。`,
+          text: `⚠️ 【威慑平衡】触发！仅剩 2 名玩家，【${current.nickname}】精准锁定 ${targetLabel}发动【${card.name}】！等待【${defender.nickname}】选择是否亮牌威慑反击。`,
           type: 'alert',
         });
         return { ok: true };
       }
     }
 
-    enqueueStrike(room, current, card, tStar);
+    enqueueStrike(room, current, card, tStar, false, techLockTarget?.id);
     return { ok: true };
   }
 
@@ -1679,9 +1676,10 @@ export function playCard(room, playerId, cardId, targetStar = null, targetPlayer
   return { error: '未知卡牌类型' };
 }
 
-function enqueueStrike(room, attacker, card, targetStar, secretCounter = false) {
+function enqueueStrike(room, attacker, card, targetStar, secretCounter = false, targetPlayerId = null) {
   if (card.strikeType === 'tech_lock') {
-    applyTechLock(room, attacker.nickname, card.name, targetStar, true);
+    const target = room.players.find((p) => p.alive && p.id === targetPlayerId);
+    if (target) applyTechLock(room, attacker.nickname, card.name, target);
     return;
   }
   const dist = getShortestDistance(attacker.starId, targetStar, room.clearedStars);
@@ -1962,15 +1960,15 @@ export function respondDeterrence(room, playerId, { action, cardId, targetStar }
       });
       room.pendingDeterrence = null;
       room.phase = 'action';
-      enqueueStrike(room, attacker, pd.strikeCard, pd.targetStar);
+      enqueueStrike(room, attacker, pd.strikeCard, pd.targetStar, false, pd.targetPlayerId);
       return { ok: true };
     }
 
     if (action === 'counter') {
       const card = defender.hand.find((c) => c.id === cardId && c.category === 'strike');
       if (!card) return { error: '请选择手中有效的打击牌进行威慑亮牌' };
-      const tStar = Number(targetStar);
-      if (!STAR_METADATA[tStar] || room.clearedStars.includes(tStar)) {
+      const tStar = card.strikeType === 'tech_lock' ? null : Number(targetStar);
+      if (tStar !== null && (!STAR_METADATA[tStar] || room.clearedStars.includes(tStar))) {
         return { error: '请选择有效的未清除反击目标星系（1~9）' };
       }
       const counterEffectiveCost = getEffectiveCardCost(room, card);
@@ -1983,7 +1981,7 @@ export function respondDeterrence(room, playerId, { action, cardId, targetStar }
       addChatMessage(room, {
         senderName: '系统',
         senderRole: 'system',
-        text: `⚡ 【${defender.nickname}】已宣告反击打击（反击牌与目标星系保密）！请【${pd.attackerName}】决定是否妥协！`,
+        text: `⚡ 【${defender.nickname}】已宣告反击打击（反击牌与目标保密）！请【${pd.attackerName}】决定是否妥协！`,
         type: 'alert',
       });
       return { ok: true };
@@ -2018,7 +2016,7 @@ export function respondDeterrence(room, playerId, { action, cardId, targetStar }
         text: `🔥 【${attacker.nickname}】拒绝妥协，双方进入相互毁灭打击流程！`,
         type: 'alert',
       });
-      enqueueStrike(room, attacker, pd.strikeCard, pd.targetStar);
+      enqueueStrike(room, attacker, pd.strikeCard, pd.targetStar, false, pd.targetPlayerId);
       const counterCost = counterCard ? getEffectiveCardCost(room, counterCard) : 0;
       if (counterCard && defender.energy >= counterCost) {
         const cIdx = defender.hand.findIndex((c) => c.id === counterCard.id);
@@ -2027,7 +2025,11 @@ export function respondDeterrence(room, playerId, { action, cardId, targetStar }
           room.discardPile.push(counterCard);
         }
         defender.energy -= counterCost;
-        enqueueStrike(room, defender, counterCard, pd.defenderTargetStar || attacker.starId, true);
+        if (counterCard.strikeType === 'tech_lock') {
+          enqueueStrike(room, defender, counterCard, null, true, attacker.id);
+        } else {
+          enqueueStrike(room, defender, counterCard, pd.defenderTargetStar || attacker.starId, true);
+        }
       }
       return { ok: true };
     }
@@ -2815,6 +2817,7 @@ export function getClientView(room, client, { includeChat = false } = {}) {
       defenderId: pd.defenderId,
       defenderName: pd.defenderName,
       targetStar: pd.targetStar,
+      targetPlayerId: pd.targetPlayerId,
       strikeCardName: pd.strikeCard.name,
       strikeLevel: pd.strikeCard.levelValue,
       defenderCountered: Boolean(pd.defenderDeclaredCard),
@@ -2937,7 +2940,9 @@ export function musicAddTrack(room, client, track) {
     addedByRole: client.role,
     addedAt: Date.now(),
   };
-  m.queue.push(item);
+  const queue = [...m.queue, item];
+  if (!saveMusicPlaylist(room.roomId, queue, m.mode)) return { error: '无法保存房间歌单' };
+  m.queue = queue;
   if (m.queue.length === 1) {
     m.currentIndex = 0;
     m.position = 0;
@@ -2956,7 +2961,9 @@ export function musicRemoveTrack(room, client, trackId) {
   if (client.role !== 'host' && target.addedById !== client.id) {
     return { error: '只能删除自己添加的歌曲' };
   }
-  m.queue.splice(idx, 1);
+  const queue = m.queue.filter((_, index) => index !== idx);
+  if (!saveMusicPlaylist(room.roomId, queue, m.mode)) return { error: '无法保存房间歌单' };
+  m.queue = queue;
   if (m.queue.length === 0) {
     m.currentIndex = 0;
     m.isPlaying = false;
@@ -3030,6 +3037,7 @@ export function musicSetMode(room, mode) {
   if (!['all', 'one', 'shuffle'].includes(mode)) {
     return { error: '无效的播放模式' };
   }
+  if (!saveMusicPlaylist(room.roomId, room.music.queue, mode)) return { error: '无法保存房间歌单' };
   room.music.mode = mode;
   return { ok: true };
 }
@@ -3041,8 +3049,11 @@ export function musicMoveTrack(room, trackId, direction) {
   const targetIdx = idx + (direction < 0 ? -1 : 1);
   if (targetIdx < 0 || targetIdx >= m.queue.length) return { ok: true };
   const curId = m.queue[m.currentIndex]?.id;
-  const [moved] = m.queue.splice(idx, 1);
-  m.queue.splice(targetIdx, 0, moved);
+  const queue = [...m.queue];
+  const [moved] = queue.splice(idx, 1);
+  queue.splice(targetIdx, 0, moved);
+  if (!saveMusicPlaylist(room.roomId, queue, m.mode)) return { error: '无法保存房间歌单' };
+  m.queue = queue;
   if (curId) {
     const newCur = m.queue.findIndex((t) => t.id === curId);
     if (newCur !== -1) m.currentIndex = newCur;
@@ -3052,6 +3063,7 @@ export function musicMoveTrack(room, trackId, direction) {
 
 export function musicClearQueue(room) {
   const m = room.music;
+  if (!saveMusicPlaylist(room.roomId, [], m.mode)) return { error: '无法保存房间歌单' };
   m.queue = [];
   m.currentIndex = 0;
   m.isPlaying = false;

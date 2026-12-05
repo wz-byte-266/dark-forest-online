@@ -123,6 +123,7 @@ export function DeterrenceModal({ gameState, selfPlayer, onRespond }) {
     const strikeCards = (selfPlayer.hand || []).filter(
       (c) => c.category === 'strike' && selfPlayer.energy >= getEffCost(c)
     );
+    const isTechLockCounter = strikeCards.some((c) => c.id === selectedCardId && c.strikeType === 'tech_lock');
     return (
       <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
         <div className="w-full max-w-md rounded-2xl border border-rose-500/60 bg-slate-900 p-5 shadow-2xl">
@@ -131,7 +132,7 @@ export function DeterrenceModal({ gameState, selfPlayer, onRespond }) {
             <h3 className="text-base font-bold">触发【威慑平衡】！</h3>
           </div>
           <p className="text-xs text-slate-300 mb-3">
-            场上仅剩 2 名玩家！<strong>{pd.attackerName}</strong> 对 {pd.targetStar} 号星系宣告发动【{pd.strikeCardName}】。你可以秘密选择 1 张打击牌与猜测的目标星系进行反击（卡牌与目标均保密）：
+            场上仅剩 2 名玩家！<strong>{pd.attackerName}</strong> 对 {pd.targetPlayerId ? `玩家【${pd.defenderName}】` : `${pd.targetStar} 号星系`}宣告发动【{pd.strikeCardName}】。你可以秘密选择 1 张打击牌并指定目标进行反击（卡牌与目标均保密）：
           </p>
 
           <div className="mb-3">
@@ -164,32 +165,37 @@ export function DeterrenceModal({ gameState, selfPlayer, onRespond }) {
             </div>
           </div>
 
-          <div className="mb-4">
-            <div className="text-[11px] font-semibold text-slate-300 mb-1.5">2. 秘密指定目标星系：</div>
-            <div className="grid grid-cols-5 gap-1.5">
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((star) => {
-                const isCleared = clearedSet.has(star);
-                const active = selectedStar === star;
-                return (
-                  <button
-                    key={star}
-                    type="button"
-                    disabled={isCleared}
-                    onClick={() => setSelectedStar(star)}
-                    className={`rounded-lg border py-1.5 text-xs font-bold transition ${
-                      isCleared
-                        ? 'border-slate-800 bg-slate-950 text-slate-600 cursor-not-allowed'
-                        : active
-                        ? 'border-amber-400 bg-amber-500/30 text-amber-200 ring-1 ring-amber-400 cursor-pointer'
-                        : 'border-slate-700 bg-slate-800 text-slate-200 hover:border-amber-500/50 cursor-pointer'
-                    }`}
-                  >
-                    {star}号
-                  </button>
-                );
-              })}
+          {isTechLockCounter ? (
+            <p className="mb-4 text-xs text-slate-300">反击目标玩家：{pd.attackerName}</p>
+          ) : (
+            <div className="mb-4">
+              <div className="text-[11px] font-semibold text-slate-300 mb-1.5">2. 秘密指定目标星系：</div>
+              <div className="grid grid-cols-5 gap-1.5">
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((star) => {
+                  const isCleared = clearedSet.has(star);
+                  const active = selectedStar === star;
+                  return (
+                    <button
+                      key={star}
+                      type="button"
+                      disabled={isCleared}
+                      onClick={() => setSelectedStar(star)}
+                      className={`rounded-lg border py-1.5 text-xs font-bold transition ${
+                        isCleared
+                          ? 'border-slate-800 bg-slate-950 text-slate-600 cursor-not-allowed'
+                          : active
+                          ? 'border-amber-400 bg-amber-500/30 text-amber-200 ring-1 ring-amber-400 cursor-pointer'
+                          : 'border-slate-700 bg-slate-800 text-slate-200 hover:border-amber-500/50 cursor-pointer'
+                      }`}
+                    >
+                      {star}号
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+
+          )}
 
           <div className="flex items-center justify-end gap-2">
             <button
@@ -205,10 +211,10 @@ export function DeterrenceModal({ gameState, selfPlayer, onRespond }) {
             </button>
             <button
               type="button"
-              disabled={!selectedCardId || !selectedStar}
+              disabled={!selectedCardId || (!isTechLockCounter && !selectedStar)}
               onClick={() => {
                 const cid = selectedCardId;
-                const st = selectedStar;
+                const st = isTechLockCounter ? null : selectedStar;
                 setSelectedCardId(null);
                 setSelectedStar(null);
                 onRespond({ action: 'counter', cardId: cid, targetStar: st });
@@ -813,7 +819,7 @@ const CARD_COMPENDIUM = [
       { name: '光粒打击', count: 4, cost: '6⚡', tag: '2级', desc: '无论是否防御均毁灭目标恒星；可被掩体星环/量子幽灵防御。' },
       { name: '湮灭打击', count: 3, cost: '8⚡', tag: '3级', desc: '无论是否防御均毁灭目标恒星及所有建造牌；仅量子幽灵可防御。' },
       { name: '降维打击', count: 3, cost: '10⚡', tag: '∞级', desc: '彻底清除目标星系，无法防御（低光速黑洞除外）。' },
-      { name: '科技锁死', count: 3, cost: '6⚡', tag: '∞级 · 瞬发', desc: '立即生效，目标接下来3回合所有已打出建设造物失效（面壁者计划除外），且无法打出建设牌。' },
+      { name: '科技锁死', count: 3, cost: '6⚡', tag: '∞级 · 瞬发', desc: '立即生效，指定一名其他存活玩家，该玩家接下来3回合所有已打出建设造物失效（面壁者计划除外），且无法打出建设牌。' },
       { name: '水滴突袭', count: 3, cost: '2⚡', tag: '2级 · 速度2', desc: '飞行速度为2，优先摧毁目标1座已打出建设牌（防御类优先）；无建设则随机摧毁1张建造手牌；均无则失效，不淘汰玩家。' },
     ],
   },
@@ -936,6 +942,9 @@ export function RulesModal({ open, onClose }) {
           <section className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-3">
             <h4 className="font-bold text-amber-300 mb-1">📋 更新日志</h4>
             <p className="text-slate-200 leading-relaxed mb-1">
+              <strong>2026/12/05 更新：</strong>「科技锁死」改为指定一名其他存活玩家，效果仅作用于该玩家。结盟取消每回合额外获得的 1 点能量，背刺方立即获得 <strong>2 点能量</strong>。
+            </p>
+            <p className="text-slate-200 leading-relaxed mb-1">
               <strong>2026/12/03 更新：</strong>初始能量调整为 <strong>4 点</strong>，初始手牌与手牌上限调整为 <strong>5 张</strong>；<strong>特殊基础牌不再占用手牌上限</strong>。
             </p>
             <p className="text-slate-200 leading-relaxed">
@@ -974,7 +983,7 @@ export function RulesModal({ open, onClose }) {
               <li><strong>光粒打击（6费，2级）</strong>：无论是否防御均毁灭目标恒星；无 2 级以上防御则淘汰。</li>
               <li><strong>湮灭打击（8费，3级）</strong>：无论是否防御均毁灭目标恒星及全部建造牌；无量子幽灵则淘汰。</li>
               <li><strong>降维打击（10费，∞级）</strong>：彻底清除目标星系，无法防御直接淘汰（低光速黑洞除外）。</li>
-              <li><strong>科技锁死（6费，∞级）</strong>：<strong>立即生效</strong>，目标接下来 3 回合所有建设造物失效（面壁者计划除外），且无法打出建设牌。</li>
+              <li><strong>科技锁死（6费，∞级）</strong>：<strong>立即生效</strong>，指定一名其他存活玩家，该玩家接下来 3 回合所有建设造物失效（面壁者计划除外），且无法打出建设牌。</li>
               <li><strong>水滴突袭（2费，2级，速度2）</strong>：快速抵达并按优先级摧毁 1 座建筑（防御类优先），无建筑则随机摧毁 1 张建造手牌，不能淘汰玩家。</li>
               <li>淘汰玩家时，攻击者获得 <strong>剩余存活玩家数 × 3</strong> 能量。</li>
             </ul>
@@ -1107,16 +1116,17 @@ export function GameOverModal({ gameState, isHost, onReset, onOpenStats }) {
   );
 }
 
-export function PlayerTargetModal({ card, players, onSelect, onCancel }) {
+export function PlayerTargetModal({ card, players, selfPlayerId, onSelect, onCancel }) {
   if (!card) return null;
-  const candidates = (players || []).filter((p) => !p.alive);
+  const isTechLock = card.strikeType === 'tech_lock';
+  const candidates = (players || []).filter((p) => isTechLock ? p.alive && p.id !== selfPlayerId : !p.alive);
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
       <div className="w-full max-w-md rounded-2xl border border-amber-500/50 bg-slate-900 p-5 shadow-2xl">
         <div className="flex items-center justify-between mb-2">
           <h3 className="text-base font-bold text-amber-300">
-            🕊️ 选择要复活的已淘汰玩家
+            {isTechLock ? '选择科技锁死的目标玩家' : '🕊️ 选择要复活的已淘汰玩家'}
           </h3>
           <button onClick={onCancel} className="text-slate-400 hover:text-slate-200 cursor-pointer">
             <X className="h-4 w-4" />
@@ -1125,7 +1135,7 @@ export function PlayerTargetModal({ card, players, onSelect, onCancel }) {
         <p className="text-xs text-slate-300 mb-3">{card.description}</p>
         {candidates.length === 0 ? (
           <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-center text-xs text-slate-400 mb-3">
-            当前没有已淘汰的玩家可供复活
+            {isTechLock ? '当前没有其他存活玩家' : '当前没有已淘汰的玩家可供复活'}
           </div>
         ) : (
           <div className="space-y-2 max-h-60 overflow-y-auto mb-3">
@@ -1137,7 +1147,7 @@ export function PlayerTargetModal({ card, players, onSelect, onCancel }) {
               >
                 <span className="font-bold text-slate-100">{p.nickname}</span>
                 <span className="text-[11px] text-amber-300">
-                  点击复活
+                  {isTechLock ? '选为目标' : '点击复活'}
                 </span>
               </button>
             ))}

@@ -150,7 +150,7 @@ export const CARD_TEMPLATES = [
     level: Infinity,
     strikeType: 'tech_lock',
     count: 3,
-    description: '∞级打击：立即生效，目标星系玩家接下来3个回合已打出的所有建设造物失效（含产能与防御牌，面壁者计划除外），且无法打出手中建设牌。',
+    description: '∞级打击：立即生效，指定一名其他存活玩家，该玩家接下来3个回合已打出的所有建设造物失效（含产能与防御牌，面壁者计划除外），且无法打出手中建设牌。',
   },
   {
     templateId: 'stk_droplet',
