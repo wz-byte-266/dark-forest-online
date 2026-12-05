@@ -103,14 +103,15 @@ export default function StatsModal({
   const fetchShop = async () => {
     setShopLoading(true);
     try {
-      const q = currentNickname ? `?nickname=${encodeURIComponent(currentNickname)}` : '';
+      const nickname = currentNickname.trim();
+      const q = nickname ? `?nickname=${encodeURIComponent(nickname)}` : '';
       const res = await fetch(`/api/shop${q}`);
       const json = await res.json();
       if (!res.ok || !json.ok) {
         throw new Error(json.error || '加载商城失败');
       }
       setShopData(json);
-      if (!isHost && json.profile && onCosmeticsChanged) {
+      if (!isHost && nickname && json.profile && onCosmeticsChanged) {
         onCosmeticsChanged(json.profile);
       }
     } catch (err) {
@@ -200,6 +201,7 @@ export default function StatsModal({
       const nextEquipped = {
         theme: equippedCosmetics?.theme || 'theme_default',
         card: equippedCosmetics?.card || 'card_default',
+        profile: equippedCosmetics?.profile || 'profile_default',
         [item.type]: item.id,
       };
       setPreviewOverride((prev) => ({ ...prev, [item.type]: null }));
@@ -582,10 +584,29 @@ export default function StatsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   {shopItems.map((item) => {
                     const equipped = equippedCosmetics[item.type] === item.id;
-                    const owned = isHost || shopData.profile.unlockedCosmetics.includes(item.id);
+                    const owned = (isHost && item.type === 'theme') ||
+                      shopData.profile.unlockedCosmetics.includes(item.id);
                     return (
                       <article key={item.id} className="flex flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-950/70">
-                        <div className="df-theme-cover aspect-[16/7]" data-art={item.id} />
+                        {item.type === 'theme' ? (
+                          <div className="df-theme-cover aspect-[16/7]" data-art={item.id} />
+                        ) : (
+                          <div className="df-theme-cover flex aspect-[16/7] items-center justify-center" aria-hidden="true">
+                            {item.type === 'card' ? (
+                              <div className={`df-card-base df-card-skin-${item.id} flex h-16 w-24 flex-col justify-between rounded-xl border border-cyan-500/40 bg-slate-900 p-2 text-xs font-semibold text-slate-100`}>
+                                <span>宇宙广播</span>
+                                <span className="text-[10px] text-cyan-200">广播牌</span>
+                              </div>
+                            ) : (
+                              <div className={`relative w-32 rounded-xl bg-slate-900 p-2.5 text-xs text-slate-100 ${item.id === 'profile_droplet' ? 'df-profile-droplet' : ''}`}>
+                                <div className="flex items-center gap-1.5 font-bold">
+                                  <span className="size-2 rounded-full bg-emerald-400" /> 星海旅人
+                                </div>
+                                <div className="mt-1 text-[10px] text-cyan-200">4 能量 · 5 张牌</div>
+                              </div>
+                            )}
+                          </div>
+                        )}
                         <div className="flex flex-1 flex-col gap-2 p-3.5">
                           <div className="flex items-center justify-between gap-2">
                             <h3 className="text-base font-bold text-slate-100">{item.name}</h3>
@@ -595,14 +616,14 @@ export default function StatsModal({
                           </div>
                           <p className="flex-1 text-xs leading-relaxed text-slate-400">{item.description}</p>
                           <div className="flex gap-2 pt-1">
-                            <button
+                            {item.type === 'theme' && <button
                               type="button"
                               onClick={() => togglePreviewItem(item)}
                               className="flex min-h-9 items-center gap-1.5 rounded-lg border border-violet-400/35 px-3 text-xs font-semibold text-violet-100 hover:bg-violet-500/15 cursor-pointer"
                             >
                               <Eye className="size-3.5" /> 预览
-                            </button>
-                            {!equipped && (
+                            </button>}
+                            {!equipped && (!isHost || item.type === 'theme') && (
                               <button
                                 type="button"
                                 disabled={Boolean(shopActionLoading)}

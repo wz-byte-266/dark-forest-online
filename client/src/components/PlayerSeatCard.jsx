@@ -13,7 +13,7 @@ export default function PlayerSeatCard({
 }) {
   return (
     <div
-      className={`df-player-seat relative flex flex-col gap-1 rounded-xl border p-1.5 md:p-2 text-xs transition backdrop-blur-md shrink-0 min-w-[112px] max-w-[144px] md:min-w-[132px] md:max-w-[175px] ${
+      className={`df-player-seat ${player.profileSkin === 'profile_droplet' ? 'df-profile-droplet' : ''} relative flex flex-col gap-1 rounded-xl border p-1.5 md:p-2 text-xs transition backdrop-blur-md shrink-0 min-w-[112px] max-w-[144px] md:min-w-[132px] md:max-w-[175px] ${
         !player.alive
           ? 'border-slate-800 bg-slate-950/60 opacity-55'
           : isCurrentTurn

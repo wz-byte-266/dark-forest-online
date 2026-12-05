@@ -6,7 +6,7 @@ import {
   shuffleArray,
 } from './constants.js';
 import { getShortestDistance, getStarsWithinRange } from './mapUtils.js';
-import { recordMatchResult } from './statsService.js';
+import { getPublicProfileSkin, recordMatchResult } from './statsService.js';
 
 function createEmptyMatchStats() {
   return {
@@ -20,6 +20,13 @@ function createEmptyMatchStats() {
 }
 
 const rooms = new Map();
+export function getRoomsForPlayer(nickname) {
+  const key = nickname.trim().toLowerCase();
+  return [...rooms.values()].filter((room) =>
+    room.players.some((player) => player.nickname.trim().toLowerCase() === key)
+  );
+}
+
 export const MAX_DISCARD_PER_TURN = 2;
 export const INITIAL_ENERGY = 4;
 export const INITIAL_HAND_SIZE = 5;
@@ -2721,6 +2728,7 @@ export function getClientView(room, client, { includeChat = false } = {}) {
       alive: p.alive,
       energy: p.energy,
       handCount: p.hand.length,
+      profileSkin: getPublicProfileSkin(p.nickname),
       buildings: visibleBuildings,
       revealedBroadcasts: p.revealedBroadcasts,
       techLockTurns: p.techLockTurns || 0,

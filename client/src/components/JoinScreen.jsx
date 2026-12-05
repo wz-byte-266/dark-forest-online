@@ -10,11 +10,11 @@ export default function JoinScreen({
   pendingApproval,
   onCancelApproval,
   equippedCosmetics,
+  initialNickname = '',
   onPreviewCosmetics,
   onCosmeticsChanged,
-  onNicknameChange,
 }) {
-  const [nickname, setNickname] = useState('');
+  const [nickname, setNickname] = useState(initialNickname);
   const [roomId, setRoomId] = useState('default');
   const [role, setRole] = useState('player');
   const [password, setPassword] = useState('');

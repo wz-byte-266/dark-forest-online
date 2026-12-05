@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Eye, Sparkles, BookOpen, WifiOff, Trophy } from 'lucide-react';
 import {
   socket,
@@ -18,6 +18,7 @@ import DanmakuLayer from './components/DanmakuLayer';
 import MusicPlayer from './components/MusicPlayer';
 import StatsModal from './components/StatsModal';
 import BlurSettings, { BLUR_AREAS, loadBlurSettings, saveBlurSettings } from './components/BlurSettings';
+import { loadCosmetics, normalizeCosmetics, saveCosmetics } from './cosmetics';
 import {
   BroadcastResponseModal,
   BroadcastSelectModal,
@@ -56,10 +57,9 @@ export default function App() {
     setStatsInitialTab(tab);
     setShowStats(true);
   };
-  const [equippedCosmetics, setEquippedCosmetics] = useState({
-    theme: 'theme_default',
-    card: 'card_default',
-  });
+  const [cosmeticsProfile, setCosmeticsProfile] = useState(loadCosmetics);
+  const cosmeticsRevision = useRef(0);
+  const equippedCosmetics = cosmeticsProfile.equippedCosmetics;
   const [previewCosmetics, setPreviewCosmetics] = useState(null);
   const activeCosmetics = previewCosmetics || equippedCosmetics;
   const [showBlurSettings, setShowBlurSettings] = useState(false);
@@ -73,19 +73,16 @@ export default function App() {
     saveBlurSettings(blurSettings);
   }, [blurSettings]);
 
-  const handleCosmeticsChanged = (profile) => {
+  const handleCosmeticsChanged = useCallback((profile) => {
     if (!profile?.equippedCosmetics) return;
     const next = {
-      theme: profile.equippedCosmetics.theme || 'theme_default',
-      card: profile.equippedCosmetics.card || 'card_default',
+      nickname: profile.nickname || '',
+      equippedCosmetics: normalizeCosmetics(profile.equippedCosmetics),
     };
-    setEquippedCosmetics(next);
-    try {
-      localStorage.setItem('dark_forest_cosmetics', JSON.stringify(next));
-    } catch {
-      // ignore storage errors
-    }
-  };
+    cosmeticsRevision.current += 1;
+    setCosmeticsProfile(next);
+    saveCosmetics(next);
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', activeCosmetics.theme || 'theme_default');
@@ -95,10 +92,11 @@ export default function App() {
     const nick = gameState?.self?.nickname?.trim();
     if (!nick || gameState?.self?.role === 'host') return;
     let cancelled = false;
+    const revision = cosmeticsRevision.current;
     fetch(`/api/shop?nickname=${encodeURIComponent(nick)}`)
       .then((res) => res.json())
       .then((json) => {
-        if (!cancelled && json?.ok && json.profile) {
+        if (!cancelled && revision === cosmeticsRevision.current && json?.ok && json.profile) {
           handleCosmeticsChanged(json.profile);
         }
       })
@@ -106,7 +104,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [gameState?.self?.nickname]);
+  }, [gameState?.self?.nickname, gameState?.self?.role, handleCosmeticsChanged]);
   const [danmakuEnabled, setDanmakuEnabled] = useState(() => {
     try {
       return localStorage.getItem('dark_forest_danmaku_enabled') !== 'false';
@@ -323,6 +321,7 @@ export default function App() {
   if (!gameState) {
     return (
       <JoinScreen
+        initialNickname={joinedCredsRef.current?.nickname || cosmeticsProfile.nickname}
         onJoin={handleJoin}
         error={joinError}
         pendingApproval={pendingApproval}

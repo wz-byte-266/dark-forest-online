@@ -9,6 +9,7 @@ import cors from 'cors';
 import { STAR_ADJACENCY, STAR_METADATA } from './constants.js';
 import {
   getOrCreateRoom,
+  getRoomsForPlayer,
   joinRoom,
   disconnectSocket,
   findClientBySocket,
@@ -108,6 +109,7 @@ app.post('/api/shop/buy', (req, res) => {
     if (result.error) {
       return res.status(400).json({ ok: false, error: result.error });
     }
+    publishProfileSkin(result);
     res.json(result);
   } catch (err) {
     res.status(500).json({ ok: false, error: '购买装扮失败' });
@@ -121,6 +123,7 @@ app.post('/api/shop/equip', (req, res) => {
     if (result.error) {
       return res.status(400).json({ ok: false, error: result.error });
     }
+    publishProfileSkin(result);
     res.json(result);
   } catch (err) {
     res.status(500).json({ ok: false, error: '装备装扮失败' });
@@ -187,6 +190,13 @@ const io = new Server(server, {
 });
 
 const socketToRoom = new Map();
+
+function publishProfileSkin(result) {
+  if (result.item.type !== 'profile') return;
+  for (const room of getRoomsForPlayer(result.profile.nickname)) {
+    broadcastRoomState(room);
+  }
+}
 
 function broadcastRoomState(room) {
   const unsentChats = flushUnsentChats(room);

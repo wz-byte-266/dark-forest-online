@@ -185,6 +185,7 @@ export const POINTS_CONFIG = {
 export const DEFAULT_EQUIPPED_COSMETICS = {
   theme: 'theme_default',
   card: 'card_default',
+  profile: 'profile_default',
 };
 
 export const COSMETICS_CATALOG = [
@@ -200,6 +201,34 @@ export const COSMETICS_CATALOG = [
     type: 'theme',
     name: '黑暗森林',
     description: '原始深空渐变与青蓝界面。',
+    price: 0,
+  },
+  {
+    id: 'card_droplet',
+    type: 'card',
+    name: '浮光水滴',
+    description: '凸起的透明水滴与冷银反光。仅自己能看到手牌外观。',
+    price: 20,
+  },
+  {
+    id: DEFAULT_EQUIPPED_COSMETICS.card,
+    type: 'card',
+    name: '默认手牌',
+    description: '经典战术卡面。',
+    price: 0,
+  },
+  {
+    id: 'profile_droplet',
+    type: 'profile',
+    name: '凝露名片',
+    description: '整张名片如清透的凸面水滴，边缘泛着银蓝色折射光。装备后房间内所有人可见。',
+    price: 20,
+  },
+  {
+    id: DEFAULT_EQUIPPED_COSMETICS.profile,
+    type: 'profile',
+    name: '默认名片',
+    description: '经典玩家名片。',
     price: 0,
   },
 ];
@@ -300,6 +329,7 @@ function ensurePlayerCosmetics(rec) {
     rec.equippedCosmetics = {
       theme: rec.equippedCosmetics.theme || DEFAULT_EQUIPPED_COSMETICS.theme,
       card: rec.equippedCosmetics.card || DEFAULT_EQUIPPED_COSMETICS.card,
+      profile: rec.equippedCosmetics.profile || DEFAULT_EQUIPPED_COSMETICS.profile,
     };
   }
 }
@@ -572,6 +602,11 @@ export function getShopData(nickname = '') {
     pointsConfig: POINTS_CONFIG,
     profile: buildPlayerShopProfile(cleanName, rec),
   };
+}
+
+export function getPublicProfileSkin(nickname) {
+  const record = store.players[nickname.trim().toLowerCase()];
+  return record?.equippedCosmetics?.profile || DEFAULT_EQUIPPED_COSMETICS.profile;
 }
 
 export function buyCosmetic(nickname, itemId) {

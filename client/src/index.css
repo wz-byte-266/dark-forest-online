@@ -392,46 +392,38 @@
   box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
-/* 5. 水滴 · 绝对光滑镜面 */
-@keyframes droplet-shimmer {
-  0% {
-    transform: translateX(-140%) skewX(-22deg);
-  }
-  45%, 100% {
-    transform: translateX(220%) skewX(-22deg);
-  }
+/* 水滴装扮 · 凸面玻璃和边缘反光 */
+:is(.df-card-skin-card_droplet, .df-profile-droplet) {
+  isolation: isolate;
+  background-color: transparent !important;
+  background-image:
+    radial-gradient(ellipse 82% 45% at 24% -12%, #f6feffd9, #c8f0ff45 45%, transparent 100%),
+    radial-gradient(ellipse 96% 32% at 76% 110%, #e4e6ff85, #b4dffc30 55%, transparent 100%),
+    linear-gradient(145deg, #f1fbff13, transparent 46%, #afdcff12) !important;
+  backdrop-filter: blur(var(--df-droplet-blur, 0px)) brightness(1.08) saturate(1.12);
+  box-shadow:
+    inset 0 1px 2px #f8fcffd6,
+    inset 2px 0 5px #d1f2ff52,
+    inset -2px -3px 5px #18385947,
+    inset 0 -1px 1px #e1ebffad,
+    0 3px 7px #020b214d;
+  text-shadow: 0 1px 2px #050b20, 0 0 4px #050b20;
 }
 
 .df-card-skin-card_droplet {
-  background-image: linear-gradient(
-    145deg,
-    rgba(226, 232, 240, 0.24) 0%,
-    rgba(100, 116, 139, 0.12) 32%,
-    rgba(15, 23, 42, 0.92) 65%,
-    rgba(203, 213, 225, 0.22) 100%
-  ) !important;
-  border-color: rgba(226, 232, 240, 0.65) !important;
-  box-shadow:
-    0 0 16px rgba(226, 232, 240, 0.22),
-    inset 0 1px 2px rgba(255, 255, 255, 0.55),
-    inset 0 -2px 6px rgba(148, 163, 184, 0.25);
+  border-radius: 24% / 28%;
+  border-color: #d8f4ff64 !important;
 }
-.df-card-skin-card_droplet::after {
-  content: "";
-  position: absolute;
-  top: -10%;
-  left: 0;
-  width: 45%;
-  height: 120%;
-  background: linear-gradient(
-    to right,
-    transparent 0%,
-    rgba(255, 255, 255, 0.28) 50%,
-    transparent 100%
-  );
-  pointer-events: none;
-  animation: droplet-shimmer 3.6s ease-in-out infinite;
+
+.df-profile-droplet {
+  --df-droplet-blur: var(--df-seat-blur, 0px);
+  border-radius: 14px;
 }
+
+.df-game-board .df-player-seat.df-profile-droplet {
+  backdrop-filter: blur(var(--df-droplet-blur)) brightness(1.08) saturate(1.12);
+}
+
 
 /* 6. 黑曜石 · 暗物质流光 */
 @keyframes obsidian-aura {
