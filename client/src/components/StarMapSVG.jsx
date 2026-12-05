@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useId, useRef, useState } from 'react';
 import { ZoomIn, ZoomOut, RotateCcw, StickyNote, Eraser, Settings } from 'lucide-react';
 
 const STAR_NODES = {
@@ -23,6 +23,26 @@ const STAR_EDGES = [
   [7, 9],
   [8, 9],
 ];
+
+function animatePlanetClick(node) {
+  if (!node.closest('[data-theme="theme_macaron_day"]')) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  const planet = node.querySelector('.df-star-face');
+  const ripple = node.querySelector('.df-star-click-ripple');
+  for (const element of [planet, ripple]) {
+    for (const animation of element.getAnimations()) animation.cancel();
+  }
+
+  planet.animate(
+    [{ scale: 1 }, { scale: 0.93, offset: 0.24 }, { scale: 1.055, offset: 0.62 }, { scale: 1 }],
+    { duration: 340, easing: 'ease-out' },
+  );
+  ripple.animate(
+    [{ scale: 0.9, opacity: 0.85 }, { scale: 1.48, opacity: 0 }],
+    { duration: 450, easing: 'ease-out' },
+  );
+}
 
 function getStarsWithinRangeClient(originStar, range, clearedSet) {
   const result = new Set();
@@ -64,6 +84,7 @@ function StarMapSVG({
   onCancelTarget,
   onOpenSettings,
 }) {
+  const planetLightingId = useId();
   const [scale, setScale] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const dragRef = useRef({ active: false, moved: false, startX: 0, startY: 0, origX: 0, origY: 0 });
@@ -334,6 +355,11 @@ function StarMapSVG({
         preserveAspectRatio="xMidYMid meet"
       >
         <defs>
+          <radialGradient id={planetLightingId} cx="29%" cy="24%" r="79%">
+            <stop stopColor="white" stopOpacity=".8" />
+            <stop offset=".64" stopColor="white" stopOpacity="0" />
+            <stop offset="1" stopColor="#63587b" stopOpacity=".22" />
+          </radialGradient>
           <radialGradient id="nebulaGlow" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor="#0ea5e9" stopOpacity="0.14" />
             <stop offset="60%" stopColor="#312e81" stopOpacity="0.06" />
@@ -359,6 +385,7 @@ function StarMapSVG({
           return (
             <line
               key={`${a}-${b}`}
+              className="df-map-edge"
               x1={nA.x}
               y1={nA.y}
               x2={nB.x}
@@ -404,11 +431,13 @@ function StarMapSVG({
             <g
               key={node.id}
               data-star-node="true"
+              data-star-state={isCleared ? 'cleared' : isDestroyed ? 'destroyed' : isMyStar ? 'home' : 'normal'}
               onClick={(e) => {
                 e.stopPropagation();
-                if (dragRef.current.moved) return;
+                if (dragRef.current.moved || (selectingTargetForCard && !canSelect)) return;
+                animatePlanetClick(e.currentTarget);
                 if (selectingTargetForCard) {
-                  if (canSelect) onSelectStar(node.id);
+                  onSelectStar(node.id);
                 } else {
                   setEditingStarId(node.id);
                   setNoteInput(starNotes[node.id] || '');
@@ -432,6 +461,7 @@ function StarMapSVG({
               {/* 广播目标琥珀色信号圈 */}
               {isBroadcastTarget && (
                 <circle
+                  className="df-star-broadcast"
                   cx={node.x}
                   cy={node.y}
                   r={50}
@@ -445,6 +475,7 @@ function StarMapSVG({
               {/* 可点击选目标高亮圈 */}
               {canSelect && (
                 <circle
+                  className="df-star-target"
                   cx={node.x}
                   cy={node.y}
                   r={44}
@@ -455,39 +486,56 @@ function StarMapSVG({
                 />
               )}
 
-              {/* 节点主体圆 */}
               <circle
-                className={!isCleared && !isDestroyed ? 'df-star-ring' : undefined}
+                className="df-star-click-ripple"
                 cx={node.x}
                 cy={node.y}
-                r={33}
-                fill={fill}
-                stroke={stroke}
-                strokeWidth={isMyStar ? 4.5 : 3}
-                filter={!isCleared ? 'url(#glow)' : undefined}
+                r={35}
+                aria-hidden="true"
               />
-              {!isCleared && !isDestroyed && (
+
+              <g className="df-star-face">
                 <circle
-                  className="df-star-shimmer"
+                  className={!isCleared && !isDestroyed ? 'df-star-body df-star-ring' : 'df-star-body'}
                   cx={node.x}
                   cy={node.y}
                   r={33}
-                  pathLength={100}
+                  fill={fill}
+                  stroke={stroke}
+                  strokeWidth={isMyStar ? 4.5 : 3}
+                  filter={!isCleared ? 'url(#glow)' : undefined}
+                />
+                <circle
+                  className="df-star-lighting"
+                  cx={node.x}
+                  cy={node.y}
+                  r={33}
+                  fill={`url(#${planetLightingId})`}
                   aria-hidden="true"
                 />
-              )}
+                {!isCleared && !isDestroyed && (
+                  <circle
+                    className="df-star-shimmer"
+                    cx={node.x}
+                    cy={node.y}
+                    r={33}
+                    pathLength={100}
+                    aria-hidden="true"
+                  />
+                )}
 
-              {/* 星系编号 */}
-              <text
-                x={node.x}
-                y={node.y + 9}
-                textAnchor="middle"
-                fill={isCleared ? '#64748b' : '#f8fafc'}
-                fontSize="26"
-                fontWeight="bold"
-              >
-                {node.label}
-              </text>
+                <text
+                  className="df-star-number"
+                  x={node.x}
+                  y={node.y + 9}
+                  textAnchor="middle"
+                  fill={isCleared ? '#64748b' : '#f8fafc'}
+                  fontSize="26"
+                  fontWeight="bold"
+                >
+                  {node.label}
+                </text>
+              </g>
 
               {/* 星系标签 */}
               <text

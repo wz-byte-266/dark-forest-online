@@ -1,3 +1,5 @@
+import { getProfileSkinClass } from '../cosmetics.js';
+import ProfileMeteors from './ProfileMeteors.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Trophy,
@@ -267,7 +269,9 @@ export default function StatsModal({
 
   const endingsList = data?.endingMeta ? Object.values(data.endingMeta) : [];
   const lowerCurrent = (currentNickname || '').trim().toLowerCase();
-  const shopItems = (shopData?.catalog || []).filter((item) => item.type === shopFilter);
+  const catalog = shopData?.catalog || [];
+  const defaultProfile = catalog.find((item) => item.id === 'profile_default');
+  const shopItems = catalog.filter((item) => item.type === shopFilter && item !== defaultProfile);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm p-3 sm:p-4">
@@ -564,6 +568,16 @@ export default function StatsModal({
                     <Icon className="size-3.5" /> {label}
                   </button>
                 ))}
+                {shopFilter === 'profile' && !isHost && defaultProfile && equippedCosmetics.profile !== defaultProfile.id && (
+                  <button
+                    type="button"
+                    disabled={Boolean(shopActionLoading)}
+                    onClick={() => handleEquipItem(defaultProfile)}
+                    className="ml-auto rounded-lg border border-slate-700 px-2.5 py-2 text-xs text-slate-300 hover:text-white disabled:opacity-50 cursor-pointer"
+                  >
+                    恢复默认名片
+                  </button>
+                )}
               </div>
               {shopFeedback.text && (
                 <p role="status" className={shopFeedback.type === 'error' ? 'text-sm text-rose-300' : 'text-sm text-emerald-300'}>
@@ -589,16 +603,25 @@ export default function StatsModal({
                     return (
                       <article key={item.id} className="flex flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-950/70">
                         {item.type === 'theme' ? (
-                          <div className="df-theme-cover aspect-[16/7]" data-art={item.id} />
+                          <div className="df-theme-cover aspect-[16/7]" data-art={item.id} aria-hidden="true">
+                            {item.id === 'theme_macaron_day' && (
+                              <div className="df-macaron-cover-map">
+                                <span />
+                                <span />
+                                <span />
+                              </div>
+                            )}
+                          </div>
                         ) : (
                           <div className="df-theme-cover flex aspect-[16/7] items-center justify-center" aria-hidden="true">
                             {item.type === 'card' ? (
-                              <div className={`df-card-base df-card-skin-${item.id} flex h-16 w-24 flex-col justify-between rounded-xl border border-cyan-500/40 bg-slate-900 p-2 text-xs font-semibold text-slate-100`}>
+                              <div data-card-category="broadcast" className={`df-card-base df-card-skin-${item.id} flex h-16 w-24 flex-col justify-between rounded-xl border border-cyan-500/40 bg-slate-900 p-2 text-xs font-semibold text-slate-100`}>
                                 <span>宇宙广播</span>
                                 <span className="text-[10px] text-cyan-200">广播牌</span>
                               </div>
                             ) : (
-                              <div className={`relative w-32 rounded-xl bg-slate-900 p-2.5 text-xs text-slate-100 ${item.id === 'profile_droplet' ? 'df-profile-droplet' : ''}`}>
+                              <div className={`relative w-32 rounded-xl bg-slate-900 p-2.5 text-xs text-slate-100 ${getProfileSkinClass(item.id)}`}>
+                                {item.id === 'profile_orbit' && <ProfileMeteors />}
                                 <div className="flex items-center gap-1.5 font-bold">
                                   <span className="size-2 rounded-full bg-emerald-400" /> 星海旅人
                                 </div>

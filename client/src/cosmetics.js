@@ -13,6 +13,11 @@ export function normalizeCosmetics(value) {
   ]));
 }
 
+export function getProfileSkinClass(profileSkin) {
+  const skin = /^profile_([a-z]+)$/.exec(profileSkin)?.[1];
+  return skin && skin !== 'default' ? `df-profile-${skin}` : '';
+}
+
 export function loadCosmetics() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));

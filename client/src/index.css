@@ -284,7 +284,7 @@
   filter: drop-shadow(0 1px 3px #070817);
 }
 
-.df-game-board .df-player-seat.ring-2 {
+.df-game-board .df-player-seat.ring-2:not(.df-profile-droplet) {
   --tw-ring-color: transparent;
 }
 
@@ -326,6 +326,251 @@
   [data-theme="theme_shattered_night"] .df-star-shimmer {
     animation: none;
   }
+}
+
+.df-star-lighting {
+  display: none;
+  pointer-events: none;
+}
+
+.df-star-click-ripple {
+  display: none;
+  pointer-events: none;
+}
+
+[data-theme="theme_macaron_day"],
+.df-theme-cover[data-art="theme_macaron_day"] {
+  --df-macaron-sky:
+    radial-gradient(ellipse at 12% 12%, #f9dfeb, transparent 54%),
+    radial-gradient(ellipse at 84% 15%, #d9f1e8, transparent 53%),
+    radial-gradient(ellipse at 86% 90%, #e6def7, transparent 55%),
+    #fcf7f0;
+  --df-macaron-mint: #bfe6d8;
+  --df-macaron-peach: #f5cdd9;
+  --df-macaron-lilac: #ddd2f2;
+  --df-macaron-shadow: 4px 5px 10px #61547829, -3px -3px 8px #ffffffb3;
+  --df-macaron-inset: inset 2px 2px 5px #61547830, inset -2px -2px 5px #ffffffb3;
+}
+
+.df-theme-cover[data-art="theme_macaron_day"] {
+  display: grid;
+  place-items: center;
+  background: var(--df-macaron-sky);
+}
+
+.df-macaron-cover-map {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  width: 68%;
+  height: 68%;
+  border: 1px solid #ffffffbf;
+  border-radius: 1rem;
+  background: #fff9;
+  box-shadow: var(--df-macaron-inset);
+}
+
+.df-macaron-cover-map::before {
+  content: "";
+  position: absolute;
+  inset-inline: 15%;
+  top: 50%;
+  border-top: 1px dashed #9884b4;
+}
+
+.df-macaron-cover-map span {
+  position: relative;
+  width: clamp(1.25rem, 18%, 3.25rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 28% 24%, #ffffffbf, transparent 65%), var(--df-macaron-lilac);
+  box-shadow: var(--df-macaron-shadow), var(--df-macaron-inset);
+}
+
+.df-macaron-cover-map span:first-child {
+  --df-macaron-lilac: var(--df-macaron-mint);
+}
+
+.df-macaron-cover-map span:last-child {
+  --df-macaron-lilac: var(--df-macaron-peach);
+}
+
+[data-theme="theme_macaron_day"] {
+  color-scheme: light;
+  --df-bg: var(--df-macaron-sky);
+  --df-panel-bg: #fffaf5f5;
+  --df-panel-border: #d8c9e5;
+  --df-accent: #65518e;
+  --df-accent-glow: #8d73ac40;
+  --color-slate-100: #302640;
+  --color-slate-200: #3f3451;
+  --color-slate-300: #504460;
+  --color-slate-400: #5e526d;
+  --color-slate-500: #6b5d79;
+  --color-slate-600: #746684;
+  --color-slate-700: #d8cee4;
+  --color-slate-800: #e8e0f0;
+  --color-slate-900: #f4edf5;
+  --color-slate-950: #fffaf5;
+  --color-cyan-200: #265e66;
+  --color-cyan-300: #28606b;
+  --color-cyan-400: #2c6871;
+  --color-cyan-900: #c6e8e8;
+  --color-cyan-950: #d6eff0;
+  --color-sky-200: #34547a;
+  --color-sky-300: #365884;
+  --color-sky-900: #c9e0f4;
+  --color-sky-950: #deedf9;
+  --color-indigo-200: #4a4a83;
+  --color-indigo-300: #514985;
+  --color-indigo-400: #5b5189;
+  --color-indigo-800: #c7c4ec;
+  --color-indigo-900: #d8d6f4;
+  --color-indigo-950: #e5e2f7;
+  --color-violet-100: #50376c;
+  --color-violet-200: #573b76;
+  --color-violet-300: #664981;
+  --color-violet-950: #eee1f9;
+  --color-purple-300: #664981;
+  --color-purple-900: #e2d2f3;
+  --color-purple-950: #eee1f9;
+  --color-emerald-200: #245b45;
+  --color-emerald-300: #2a644d;
+  --color-emerald-900: #c7ebda;
+  --color-emerald-950: #ddf3e8;
+  --color-amber-100: #62421d;
+  --color-amber-200: #6e471a;
+  --color-amber-300: #75491b;
+  --color-amber-400: #9d681f;
+  --color-amber-900: #f5dfbb;
+  --color-amber-950: #fbecd4;
+  --color-rose-200: #842e4c;
+  --color-rose-300: #923653;
+  --color-rose-400: #a84361;
+  --color-rose-900: #f3d0dc;
+  --color-rose-950: #fae0e9;
+}
+
+[data-theme="theme_macaron_day"] :is(.df-card-skin-card_smoke, .df-card-skin-card_obsidian, .df-profile-window, .df-profile-eclipse, .df-profile-observe, .df-profile-orbit) {
+  --color-slate-100: #f1f5f9;
+  --color-slate-200: #e2e8f0;
+  --color-slate-300: #cbd5e1;
+  --color-slate-400: #becadd;
+  --color-cyan-200: #a5f3fc;
+  --color-cyan-300: #a5f3fc;
+  --color-amber-300: #fde68a;
+}
+
+[data-theme="theme_macaron_day"] .df-card-skin-card_droplet {
+  text-shadow: none;
+}
+
+[data-theme="theme_macaron_day"] :is(body, #root) {
+  color: var(--color-slate-100);
+  background-color: var(--color-slate-950);
+}
+
+[data-theme="theme_macaron_day"] .text-slate-950 {
+  color: #302640;
+}
+
+[data-theme="theme_macaron_day"] :is(.df-game-header, .df-channel-trigger) {
+  filter: none;
+}
+
+[data-theme="theme_macaron_day"] button.hover\:text-white:hover {
+  color: var(--df-accent);
+}
+
+[data-theme="theme_macaron_day"] button:not(.df-card-base) {
+  box-shadow: var(--df-macaron-shadow);
+}
+
+[data-theme="theme_macaron_day"] :is(.df-map-tools button, .df-join-submit) {
+  background: linear-gradient(145deg, #fdf8ff, #e5daf2);
+  color: var(--color-slate-100);
+}
+
+[data-theme="theme_macaron_day"] button:not(.df-card-base):enabled:active {
+  box-shadow: var(--df-macaron-inset);
+}
+
+[data-theme="theme_macaron_day"] button:focus-visible {
+  outline: 2px solid var(--df-accent);
+  outline-offset: 2px;
+}
+
+[data-theme="theme_macaron_day"] .df-map-nebula {
+  opacity: .32;
+}
+
+[data-theme="theme_macaron_day"] .df-map-edge {
+  stroke: #796a97;
+}
+
+[data-theme="theme_macaron_day"] [data-star-node] {
+  --df-planet-fill: var(--df-macaron-lilac);
+  --df-planet-border: #fff8;
+}
+
+[data-theme="theme_macaron_day"] [data-star-state="normal"]:nth-of-type(3n + 1) {
+  --df-planet-fill: var(--df-macaron-peach);
+}
+
+[data-theme="theme_macaron_day"] [data-star-state="normal"]:nth-of-type(3n + 2) {
+  --df-planet-fill: var(--df-macaron-mint);
+}
+
+[data-theme="theme_macaron_day"] [data-star-state="home"] {
+  --df-planet-fill: var(--df-macaron-mint);
+  --df-planet-border: #418475;
+}
+
+[data-theme="theme_macaron_day"] [data-star-state="destroyed"] {
+  --df-planet-fill: #f4bbc4;
+  --df-planet-border: #ad5369;
+}
+
+[data-theme="theme_macaron_day"] [data-star-state="cleared"] {
+  --df-planet-fill: #dedbe5;
+  --df-planet-border: #8e849f;
+}
+
+[data-theme="theme_macaron_day"] .df-star-body {
+  fill: var(--df-planet-fill);
+  stroke: var(--df-planet-border);
+  filter: drop-shadow(5px 6px 5px #66558243) drop-shadow(-3px -3px 4px #fff);
+}
+
+[data-theme="theme_macaron_day"] .df-star-lighting {
+  display: inline;
+}
+
+[data-theme="theme_macaron_day"] :is(.df-star-face, .df-star-click-ripple) {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+[data-theme="theme_macaron_day"] .df-star-click-ripple {
+  display: inline;
+  fill: none;
+  stroke: color-mix(in srgb, var(--df-planet-fill) 52%, #796193);
+  stroke-width: 3;
+  opacity: 0;
+}
+
+[data-theme="theme_macaron_day"] :is(.df-star-number, .df-star-label) {
+  fill: #423650;
+}
+
+[data-theme="theme_macaron_day"] .df-star-target {
+  fill: #bfe6d850;
+  stroke: #2a8272;
+}
+
+[data-theme="theme_macaron_day"] .df-star-broadcast {
+  stroke: #9a641b;
 }
 
 /* =========================================================
@@ -392,38 +637,88 @@
   box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
-/* 水滴装扮 · 凸面玻璃和边缘反光 */
+/* 水滴装扮 */
 :is(.df-card-skin-card_droplet, .df-profile-droplet) {
+  position: relative;
   isolation: isolate;
-  background-color: transparent !important;
-  background-image:
-    radial-gradient(ellipse 82% 45% at 24% -12%, #f6feffd9, #c8f0ff45 45%, transparent 100%),
-    radial-gradient(ellipse 96% 32% at 76% 110%, #e4e6ff85, #b4dffc30 55%, transparent 100%),
-    linear-gradient(145deg, #f1fbff13, transparent 46%, #afdcff12) !important;
-  backdrop-filter: blur(var(--df-droplet-blur, 0px)) brightness(1.08) saturate(1.12);
-  box-shadow:
-    inset 0 1px 2px #f8fcffd6,
-    inset 2px 0 5px #d1f2ff52,
-    inset -2px -3px 5px #18385947,
-    inset 0 -1px 1px #e1ebffad,
-    0 3px 7px #020b214d;
+  border-color: transparent !important;
+  background:
+    radial-gradient(ellipse 66% 48% at 50% 108%, rgb(180 199 255 / 30%), transparent 68%),
+    radial-gradient(ellipse 64% 42% at 25% 2%, rgb(227 216 255 / 14%), transparent 75%),
+    color-mix(in srgb, var(--df-droplet-tint, transparent) 8%, transparent) !important;
+  --df-droplet-shadow:
+    var(--tw-ring-shadow, 0 0 transparent),
+    inset 0 8px 15px -9px rgb(232 225 255 / 60%),
+    inset 0 -10px 15px -8px rgb(167 188 255 / 48%),
+    inset 7px 0 14px -10px rgb(214 202 255 / 25%),
+    inset -7px 0 14px -10px rgb(164 186 255 / 20%),
+    0 12px 20px -8px rgb(0 0 0 / 53%);
+  box-shadow: var(--df-droplet-shadow);
   text-shadow: 0 1px 2px #050b20, 0 0 4px #050b20;
 }
 
 .df-card-skin-card_droplet {
-  border-radius: 24% / 28%;
-  border-color: #d8f4ff64 !important;
+  --df-droplet-tint: var(--color-emerald-500);
+  border-radius: 18px;
+}
+
+.df-card-skin-card_droplet[data-card-category="broadcast"] {
+  --df-droplet-tint: var(--color-sky-500);
+}
+
+.df-card-skin-card_droplet[data-card-category="strike"] {
+  --df-droplet-tint: var(--color-rose-500);
+}
+
+.df-card-skin-card_droplet[data-card-category="strategy"] {
+  --df-droplet-tint: var(--color-amber-500);
+}
+
+.df-card-skin-card_droplet[data-card-category="basic"] {
+  --df-droplet-tint: var(--color-violet-500);
+}
+
+:is(.df-card-skin-card_droplet, .df-profile-droplet)::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 6%;
+  left: 15%;
+  width: 70%;
+  height: 25%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgb(232 223 255 / 35%), transparent 72%);
+  filter: blur(2px);
+  pointer-events: none;
 }
 
 .df-profile-droplet {
-  --df-droplet-blur: var(--df-seat-blur, 0px);
-  border-radius: 14px;
+  border-radius: 16px;
 }
 
-.df-game-board .df-player-seat.df-profile-droplet {
-  backdrop-filter: blur(var(--df-droplet-blur)) brightness(1.08) saturate(1.12);
+.df-game-board :is(.df-player-seat.df-profile-droplet, .df-hand-area .df-profile-droplet) {
+  --df-droplet-backdrop: blur(var(--df-droplet-seat-blur, 0px));
+  -webkit-backdrop-filter: var(--df-droplet-backdrop);
+  backdrop-filter: var(--df-droplet-backdrop);
+  box-shadow: var(--df-droplet-shadow);
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  button.df-card-skin-card_droplet {
+    transition: transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  @media (hover: hover) {
+    button.df-card-skin-card_droplet:hover {
+      transform: translateY(-2px) scale(1.06, 1.1);
+    }
+  }
+
+  button.df-card-skin-card_droplet:active {
+    transform: scale(1.12, 0.84);
+    transition-duration: 0.15s;
+  }
+}
 
 /* 6. 黑曜石 · 暗物质流光 */
 @keyframes obsidian-aura {
@@ -451,4 +746,116 @@
     rgba(24, 24, 27, 0.98) 100%
   ) !important;
   animation: obsidian-aura 3.2s ease-in-out infinite;
+}
+
+/* 商城装扮 */
+
+.df-card-skin-card_smoke {
+  border-radius: 7px;
+  border: 1px solid #b6c5d044;
+  background: linear-gradient(155deg,#c2d0dd30 0%,#53607040 12%,#12141bc9 14%,#262b36a0 84%,#a5b5c33b 86%,#12151bc0);
+  box-shadow: inset 0 1px 1px #e2edff80,inset 0 -2px 3px #a9bdd433,0 7px 12px #0005;
+}
+
+.df-card-skin-card_silver {
+  border-radius: 9px;
+  border: 1px solid #dce4ee80;
+  background: linear-gradient(112deg,#6b7685,#d8dfe5 23%,#f0f4f7 30%,#a1aab5 31%,#d1d8df 67%,#85919f);
+  color: #18222e;
+  box-shadow: inset 0 1px 1px white,inset 0 -2px 2px #3c495866,0 6px 12px #0005;
+}
+
+.df-card-skin-card_porcelain {
+  border-radius: 15px;
+  border: 1px solid #fff9ed;
+  background: linear-gradient(155deg,#fffdf8,#e9e5df 60%,#d5d0cb);
+  color: #34343a;
+  box-shadow: inset 0 3px 5px #fff,inset 0 -4px 7px #aaa29a55,0 6px 0 -2px #aaa5a2,0 10px 14px #0005;
+}
+
+.df-card-skin-card_frost {
+  border-radius: 12px;
+  border: 1px solid #f1f5ff55;
+  background: linear-gradient(145deg,#e5edff40,#b9c6e21c);
+  backdrop-filter: blur(9px);
+  box-shadow: inset 0 1px 1px #fff8,inset 0 -1px 1px #fff3,0 6px 16px #0004;
+}
+
+.df-card-skin-card_obsidian {
+  background: linear-gradient(145deg,#454953 0%,#14161c 19%,#050609 48%,#22252d 49%,#090a0e 80%,#393d47);
+  box-shadow: inset 1px 1px 1px #aab1c1,inset -2px -2px 2px #000,0 6px 12px #0008;
+  border-radius: 3px;
+}
+
+.df-card-skin-card_holo {
+  background: linear-gradient(125deg,#b1d9ff35,#b5a0ff12 28%,#f5b6d344 49%,#7af5e51a 65%,#c4e7ff35);
+  box-shadow: inset 0 0 0 1px #c7e9ff77,inset 0 0 16px #c2b0ff22,0 4px 12px #0005;
+  border-radius: 5px;
+}
+
+:is(.df-card-skin-card_silver, .df-card-skin-card_porcelain)
+  :is(.text-slate-100, .text-slate-400, .text-cyan-200, .text-cyan-300, .text-amber-300) {
+  color: #26364b;
+}
+
+.df-profile-window {
+  background: radial-gradient(ellipse at 85% 100%,#766f9b55,transparent 65%),linear-gradient(90deg,#080e1deb 15%,#080e1d22),var(--df-shattered-art) 70% 40%/cover;
+  border: 1px solid #a9b6d24d;
+  box-shadow: inset 0 0 12px #0009,0 4px 12px #0005;
+}
+
+.df-profile-eclipse {
+  background: #08090f;
+  border-color: #d0b5a02a;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.df-profile-observe {
+  background: #080f1b66;
+  border: 0;
+  border-radius: 0;
+  background-image: linear-gradient(#9aafc9,#9aafc9),linear-gradient(#9aafc9,#9aafc9),linear-gradient(#9aafc9,#9aafc9),linear-gradient(#9aafc9,#9aafc9),linear-gradient(#9aafc9,#9aafc9),linear-gradient(#9aafc9,#9aafc9),linear-gradient(#9aafc9,#9aafc9),linear-gradient(#9aafc9,#9aafc9);
+  background-size: 12px 1px,1px 12px,12px 1px,1px 12px,12px 1px,1px 12px,12px 1px,1px 12px;
+  background-position: top left,top left,top right,top right,bottom left,bottom left,bottom right,bottom right;
+  background-repeat: no-repeat;
+}
+
+.df-profile-orbit {
+  background: #0a0e19;
+  border-color: #a4b6dc33;
+  isolation: isolate;
+}
+
+.df-profile-eclipse::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  width: 130px;
+  height: 130px;
+  right: -28px;
+  top: -35px;
+  border-radius: 50%;
+  background: #08090f;
+  box-shadow: -3px 1px 5px #ffe2b9,-8px 1px 25px #bd7b4d77;
+}
+
+.df-profile-meteor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 100%;
+  background: linear-gradient(90deg,#fff 0%,#fff 4%,#dce8ffbb 15%,#dce8ff55 45%,transparent 100%);
+  filter: drop-shadow(0 0 3px #dce8ff99);
+  transform-origin: 0 50%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .df-profile-meteor {
+    display: none;
+  }
 }

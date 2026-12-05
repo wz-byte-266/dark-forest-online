@@ -426,6 +426,7 @@ export default function App() {
         '--df-map-blur': `${blurValues.map}px`,
         '--df-hand-blur': `${blurValues.hand}px`,
         '--df-seat-blur': `${blurValues.seat}px`,
+        '--df-droplet-seat-blur': `${blurSettings.seat ?? 0}px`,
         '--df-chat-blur': `${blurValues.chat}px`,
       }}
     >

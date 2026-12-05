@@ -1,4 +1,7 @@
-import { useState } from 'react';
+import { getProfileSkinClass } from '../cosmetics.js';
+import ProfileMeteors from './ProfileMeteors.jsx';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Eye, EyeOff, Zap, RefreshCw, CheckCircle2, Trash2, Play, Pencil } from 'lucide-react';
 
 const CATEGORY_STYLE = {
@@ -34,6 +37,73 @@ const CATEGORY_STYLE = {
   },
 };
 
+function PortraitCardDetails({ card, anchorRef, onDismiss }) {
+  const popupRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (event) => {
+      const popup = popupRef.current;
+      const target = event.target;
+      if (!popup?.getClientRects().length || !(target instanceof Element)) return;
+      if (popup.contains(target) || target.closest('button')) return;
+      onDismiss();
+    };
+
+    document.addEventListener('click', handleOutsideClick, true);
+    return () => document.removeEventListener('click', handleOutsideClick, true);
+  }, [onDismiss]);
+
+  useLayoutEffect(() => {
+    const anchor = anchorRef.current;
+    const popup = popupRef.current;
+    if (!anchor || !popup) return;
+
+    const cardList = anchor.parentElement;
+    const positionPopup = () => {
+      const cardBounds = anchor.getBoundingClientRect();
+      const listBounds = cardList.getBoundingClientRect();
+      const width = document.documentElement.clientWidth;
+      const height = document.documentElement.clientHeight;
+      const visibleLeft = Math.max(0, cardBounds.left, listBounds.left);
+      const visibleRight = Math.min(width, cardBounds.right, listBounds.right);
+      const gap = 8;
+      const bottom = height - cardBounds.top + gap;
+      const maxHeight = height - bottom - gap;
+      popup.style.visibility = visibleRight > visibleLeft && maxHeight > 0 ? 'visible' : 'hidden';
+      popup.style.bottom = `${bottom}px`;
+      popup.style.maxHeight = `${Math.max(0, maxHeight)}px`;
+      const desiredLeft = (visibleLeft + visibleRight - popup.offsetWidth) / 2;
+      popup.style.left = `${Math.max(gap, Math.min(desiredLeft, width - popup.offsetWidth - gap))}px`;
+    };
+
+    positionPopup();
+    const observer = new ResizeObserver(positionPopup);
+    observer.observe(cardList);
+    observer.observe(popup);
+    window.addEventListener('resize', positionPopup);
+    cardList.addEventListener('scroll', positionPopup, { passive: true });
+    anchor.addEventListener('transitionend', positionPopup);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', positionPopup);
+      cardList.removeEventListener('scroll', positionPopup);
+      anchor.removeEventListener('transitionend', positionPopup);
+    };
+  }, [anchorRef, card.id]);
+
+  return createPortal(
+    <div
+      ref={popupRef}
+      role="status"
+      className="df-themed-panel invisible fixed z-40 hidden w-72 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs leading-relaxed text-slate-200 shadow-xl max-md:portrait:block"
+    >
+      <div className="font-bold text-amber-300">{card.name}</div>
+      <div>{card.description}</div>
+    </div>,
+    document.body,
+  );
+}
+
 export default function HandArea({
   gameState,
   selfPlayer,
@@ -56,8 +126,10 @@ export default function HandArea({
   const [swapIds, setSwapIds] = useState([]);
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState('');
+  const selectedCardRef = useRef(null);
 
   if (!selfPlayer) return null;
+  const profileSkinClass = getProfileSkinClass(selfPlayer.profileSkin);
 
   const isMyTurn =
     gameState.status === 'playing' &&
@@ -108,7 +180,8 @@ export default function HandArea({
   return (
     <div className="df-hand-area flex flex-col md:flex-row h-full w-full items-stretch gap-1.5 md:gap-2 rounded-2xl border border-slate-800/80 bg-slate-900/85 backdrop-blur-md p-1.5">
       {/* 左侧（移动端顶部）：自己名字、个人坐标、能量、建造牌 */}
-      <div className={`flex w-full md:w-48 shrink-0 flex-col justify-between gap-1 border-b md:border-b-0 md:border-r border-slate-800 pb-1 md:pb-0 md:pr-1.5 ${selfPlayer.profileSkin === 'profile_droplet' ? 'df-profile-droplet rounded-xl p-1.5 md:pb-1.5' : ''}`}>
+      <div className={`flex w-full md:w-48 shrink-0 flex-col justify-between gap-1 border-b md:border-b-0 md:border-r border-slate-800 pb-1 md:pb-0 md:pr-1.5 ${profileSkinClass ? `relative rounded-xl p-1.5 md:pb-1.5 ${profileSkinClass}` : ''}`}>
+        {selfPlayer.profileSkin === 'profile_orbit' && <ProfileMeteors />}
         <div className="flex items-center justify-between gap-1.5 md:flex-col md:items-stretch md:gap-1">
           {/* 自己的名字与改名 */}
           <div className="flex items-center justify-between gap-1 min-h-[20px] min-w-0">
@@ -398,7 +471,9 @@ export default function HandArea({
               return (
                 <button
                   key={card.id}
+                  ref={isSelected && !swapMode ? selectedCardRef : null}
                   type="button"
+                  data-card-category={card.category}
                   onClick={() => {
                     if (swapMode) {
                       toggleSwapCard(card.id);
@@ -450,10 +525,17 @@ export default function HandArea({
           )}
         </div>
 
-        {/* 移动端选中卡牌详情 + 底部三键操作栏 */}
+        {/* 移动端卡牌详情与底部操作栏 */}
+        {selectedCard && !swapMode && (
+          <PortraitCardDetails
+            card={selectedCard}
+            anchorRef={selectedCardRef}
+            onDismiss={() => setSelectedCardId(null)}
+          />
+        )}
         <div className="flex md:hidden flex-col gap-1.5 pt-1 border-t border-slate-800/80">
           {selectedCard && !swapMode && (
-            <div className="rounded-lg bg-slate-950/80 border border-slate-700/80 px-2 py-1 text-[11px] text-slate-300 leading-snug">
+            <div className="portrait:hidden rounded-lg bg-slate-950/80 border border-slate-700/80 px-2 py-1 text-[11px] text-slate-300 leading-snug">
               <span className="font-bold text-amber-300">{selectedCard.name}：</span>
               {selectedCard.description}
             </div>

@@ -1,3 +1,5 @@
+import { getProfileSkinClass } from '../cosmetics.js';
+import ProfileMeteors from './ProfileMeteors.jsx';
 import { Zap, Layers, Skull, MapPin, Plus, Minus, Eye } from 'lucide-react';
 
 export default function PlayerSeatCard({
@@ -13,7 +15,7 @@ export default function PlayerSeatCard({
 }) {
   return (
     <div
-      className={`df-player-seat ${player.profileSkin === 'profile_droplet' ? 'df-profile-droplet' : ''} relative flex flex-col gap-1 rounded-xl border p-1.5 md:p-2 text-xs transition backdrop-blur-md shrink-0 min-w-[112px] max-w-[144px] md:min-w-[132px] md:max-w-[175px] ${
+      className={`df-player-seat ${getProfileSkinClass(player.profileSkin)} relative flex flex-col gap-1 rounded-xl border p-1.5 md:p-2 text-xs transition backdrop-blur-md shrink-0 min-w-[112px] max-w-[144px] md:min-w-[132px] md:max-w-[175px] ${
         !player.alive
           ? 'border-slate-800 bg-slate-950/60 opacity-55'
           : isCurrentTurn
@@ -21,6 +23,7 @@ export default function PlayerSeatCard({
           : 'border-slate-800 bg-slate-900/75'
       }`}
     >
+      {player.profileSkin === 'profile_orbit' && <ProfileMeteors />}
       {/* 顶部：昵称 + 在线状态 */}
       <div className="flex items-center justify-between gap-1">
         <div className="flex items-center gap-1.5 min-w-0">
