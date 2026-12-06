@@ -681,23 +681,24 @@ export function resolveStrike(room, strikeId) {
   const attacker = room.players.find((p) => p.id === strike.attackerId);
   const victims = room.players.filter((p) => p.alive && p.starId === targetStar);
 
-  if (room.clearedStars.includes(targetStar)) {
-    addChatMessage(room, {
-      senderName: '系统',
-      senderRole: 'system',
-      text: `💥 【${strike.cardName}】（${strike.attackerName} 发射）抵达已被降维清除的 ${targetStar} 号星系，打击空爆落空！`,
-      type: 'alert',
-    });
-    return { ok: true };
-  }
-
-  let logParts = [
-    `💥 【${strike.cardName}】（${strike.attackerName} 发射）抵达 ${targetStar} 号星系！`,
-  ];
-
   if (strike.strikeType === 'tech_lock') {
     const target = room.players.find((p) => p.alive && p.id === strike.targetPlayerId);
     if (target) applyTechLock(room, strike.attackerName, strike.cardName, target);
+    return { ok: true };
+  }
+
+  const logParts = [
+    `💥 【${strike.cardName}】（${strike.attackerName} 发射）已到达 ${targetStar} 号星系！`,
+  ];
+  const publishArrival = () => addChatMessage(room, {
+    senderName: '系统',
+    senderRole: 'system',
+    text: logParts.join(' '),
+    type: 'alert',
+  });
+
+  if (room.clearedStars.includes(targetStar)) {
+    publishArrival();
     return { ok: true };
   }
 
@@ -713,22 +714,14 @@ export function resolveStrike(room, strikeId) {
       if (!room.destroyedStars.includes(targetStar)) {
         room.destroyedStars.push(targetStar);
       }
-    }
-    for (const v of immuneVictims) {
-      logParts.push(`🕳️ 【${v.nickname}】处于【低光速黑洞】中，免疫了降维打击！`);
+      if (victims.length > 0) {
+        logParts.push(`${targetStar} 号星系已被降维彻底清除！`);
+      }
     }
     for (const v of nonImmuneVictims) {
       eliminatePlayer(room, v, attacker, logParts);
     }
-    if (victims.length === 0) {
-      logParts.push(`${targetStar} 号星系已被降维彻底清除！`);
-    }
-    addChatMessage(room, {
-      senderName: '系统',
-      senderRole: 'system',
-      text: logParts.join(' '),
-      type: 'alert',
-    });
+    publishArrival();
     checkVictoryCondition(room);
     return { ok: true };
   }
@@ -747,47 +740,33 @@ export function resolveStrike(room, strikeId) {
 
   // 水滴突袭（2级，速度2）：按优先级摧毁1张已打出建设牌（防御类优先），无则随机摧毁1张建造手牌，均无则失效，不淘汰玩家
   if (strike.strikeType === 'droplet') {
-    if (victims.length === 0) {
-      logParts.push('该星系暂无玩家，打击落空。');
-    } else {
-      for (const v of victims) {
-        if (isImmuneInBlackDomain(v)) {
-          logParts.push(`🕳️ 【${v.nickname}】处于【低光速黑洞】中，免疫了【${strike.cardName}】！`);
-          continue;
-        }
-        if (v.buildings.length > 0) {
-          let bestIdx = 0;
-          let bestScore = -1;
-          v.buildings.forEach((b, bIdx) => {
-            const score = (b.survivalLevel || 0) * 1000 + (b.swordholder ? 500 : 0) + (b.cost || 0);
-            if (score > bestScore) {
-              bestScore = score;
-              bestIdx = bIdx;
-            }
-          });
-          const [destroyedBld] = v.buildings.splice(bestIdx, 1);
-          room.discardPile.push(...stripHidden([destroyedBld]));
-          logParts.push(`💧 【${strike.cardName}】精准摧毁了【${v.nickname}】的【${destroyedBld.name}】！`);
-        } else {
-          const handBuildings = v.hand.filter((c) => c.category === 'building');
-          if (handBuildings.length > 0) {
-            const picked = handBuildings[Math.floor(Math.random() * handBuildings.length)];
-            const hIdx = v.hand.findIndex((c) => c.id === picked.id);
-            if (hIdx !== -1) v.hand.splice(hIdx, 1);
-            room.discardPile.push(picked);
-            logParts.push(`💧 【${strike.cardName}】未发现地面造物，随机摧毁了【${v.nickname}】手中 1 张建造牌【${picked.name}】！`);
-          } else {
-            logParts.push(`💧 【${strike.cardName}】抵达，但【${v.nickname}】既无已建造物也无建造手牌，打击失效！`);
+    for (const v of victims) {
+      if (isImmuneInBlackDomain(v)) continue;
+      if (v.buildings.length > 0) {
+        let bestIdx = 0;
+        let bestScore = -1;
+        v.buildings.forEach((b, bIdx) => {
+          const score = (b.survivalLevel || 0) * 1000 + (b.swordholder ? 500 : 0) + (b.cost || 0);
+          if (score > bestScore) {
+            bestScore = score;
+            bestIdx = bIdx;
           }
+        });
+        const [destroyedBld] = v.buildings.splice(bestIdx, 1);
+        room.discardPile.push(...stripHidden([destroyedBld]));
+        logParts.push(`💧 ${targetStar} 号星系的建设造物【${destroyedBld.name}】被摧毁！`);
+      } else {
+        const handBuildings = v.hand.filter((c) => c.category === 'building');
+        if (handBuildings.length > 0) {
+          const picked = handBuildings[Math.floor(Math.random() * handBuildings.length)];
+          const hIdx = v.hand.findIndex((c) => c.id === picked.id);
+          if (hIdx !== -1) v.hand.splice(hIdx, 1);
+          room.discardPile.push(picked);
+          logParts.push(`💧 ${targetStar} 号星系损失了 1 张手中的建造牌【${picked.name}】！`);
         }
       }
     }
-    addChatMessage(room, {
-      senderName: '系统',
-      senderRole: 'system',
-      text: logParts.join(' '),
-      type: 'alert',
-    });
+    publishArrival();
     triggerSwordholderAfterStrike(room, swordholderVictims, strike, targetStar);
     return { ok: true };
   }
@@ -796,7 +775,7 @@ export function resolveStrike(room, strikeId) {
   if (strike.levelValue >= 2) {
     if (!room.destroyedStars.includes(targetStar)) {
       room.destroyedStars.push(targetStar);
-      logParts.push(`${targetStar} 号恒星已被毁灭！`);
+      if (victims.length > 0) logParts.push(`${targetStar} 号星系的恒星已被毁灭！`);
     }
   }
 
@@ -820,41 +799,26 @@ export function resolveStrike(room, strikeId) {
       if (v.buildings.length > 0) {
         room.discardPile.push(...stripHidden(v.buildings));
         v.buildings = [];
-        logParts.push(`【${v.nickname}】的建造牌全部被摧毁！`);
+        logParts.push(`${targetStar} 号星系的已建造物全部被摧毁！`);
       }
     }
   }
 
   // 判定是否幸存
-  if (victims.length === 0) {
-    logParts.push('该星系暂无玩家，未造成文明毁灭。');
-  } else {
-    for (const v of victims) {
-      if (isImmuneInBlackDomain(v)) {
-        logParts.push(`🕳️ 【${v.nickname}】处于【低光速黑洞】中，免疫了【${strike.cardName}】！`);
-        continue;
-      }
-      const maxDef = victimDefense.get(v.id) || 0;
-      if (maxDef >= strike.levelValue) {
-        logParts.push(`🛡️ 【${v.nickname}】凭借防御设施在 ${strike.levelValue} 级打击中幸存！`);
-        if (strike.strikeType === 'thermonuclear' && v.buildings.length > 0) {
-          const randIdx = Math.floor(Math.random() * v.buildings.length);
-          const [destroyedBld] = v.buildings.splice(randIdx, 1);
-          room.discardPile.push(...stripHidden([destroyedBld]));
-          logParts.push(`💥 热核打击余波摧毁了【${v.nickname}】的随机 1 座建筑【${destroyedBld.name}】！`);
-        }
-      } else {
-        eliminatePlayer(room, v, attacker, logParts);
-      }
+  for (const v of victims) {
+    if (isImmuneInBlackDomain(v)) continue;
+    const maxDef = victimDefense.get(v.id) || 0;
+    if (maxDef < strike.levelValue) {
+      eliminatePlayer(room, v, attacker, logParts);
+    } else if (strike.strikeType === 'thermonuclear' && v.buildings.length > 0) {
+      const randIdx = Math.floor(Math.random() * v.buildings.length);
+      const [destroyedBld] = v.buildings.splice(randIdx, 1);
+      room.discardPile.push(...stripHidden([destroyedBld]));
+      logParts.push(`💥 热核打击余波摧毁了 ${targetStar} 号星系的建设造物【${destroyedBld.name}】！`);
     }
   }
 
-  addChatMessage(room, {
-    senderName: '系统',
-    senderRole: 'system',
-    text: logParts.join(' '),
-    type: 'alert',
-  });
+  publishArrival();
   triggerSwordholderAfterStrike(room, swordholderVictims, strike, targetStar);
   checkVictoryCondition(room);
   return { ok: true };
@@ -882,7 +846,7 @@ function triggerSwordholderAfterStrike(room, swordholderVictims, strike, targetS
     addChatMessage(room, {
       senderName: '系统',
       senderRole: 'system',
-      text: `⚔️ 【执剑人】威慑触发！【${defender.nickname}】耗尽执剑人，向全宇宙公开了攻击者【${targetAtk.nickname}】的真实星系坐标：${targetAtk.starId} 号星系！`,
+      text: `⚔️ 【执剑人】威慑触发！向全宇宙公开了攻击者【${targetAtk.nickname}】的真实星系坐标：${targetAtk.starId} 号星系！`,
       type: 'alert',
     });
   } else {
@@ -900,7 +864,7 @@ function triggerSwordholderAfterStrike(room, swordholderVictims, strike, targetS
     addChatMessage(room, {
       senderName: '系统',
       senderRole: 'system',
-      text: `⚔️ 【执剑人】威慑触发！【${defender.nickname}】同时遭到多名玩家攻击，请选择公开其中 1 位攻击者的真实坐标！`,
+      text: `⚔️ 【执剑人】威慑触发！请执剑人选择公开 1 位攻击者的真实坐标！`,
       type: 'alert',
     });
   }
@@ -924,7 +888,7 @@ export function selectSwordholderTarget(room, playerId, targetAttackerId) {
   addChatMessage(room, {
     senderName: '系统',
     senderRole: 'system',
-    text: `⚔️ 【执剑人】威慑公开！【${ps.defenderName}】选择公布了攻击者【${chosen.nickname}】的真实星系坐标：${chosen.starId} 号星系！`,
+    text: `⚔️ 【执剑人】威慑公开！公布了攻击者【${chosen.nickname}】的真实星系坐标：${chosen.starId} 号星系！`,
     type: 'alert',
   });
 
@@ -965,7 +929,7 @@ function eliminatePlayer(room, victim, attacker, logParts) {
   }
 
   const remainingAlive = room.players.filter((p) => p.alive).length;
-  logParts.push(`💀 【${victim.nickname}】（原 ${victim.starId} 号星系）被淘汰！`);
+  logParts.push(`💀 ${victim.starId} 号星系的玩家【${victim.nickname}】被淘汰！`);
 
   if (attacker && attacker.id !== victim.id) {
     if (!attacker.matchStats) attacker.matchStats = createEmptyMatchStats();
