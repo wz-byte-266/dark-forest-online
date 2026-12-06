@@ -340,6 +340,117 @@ export function HostInspectHandModal({ player, onClose, onForceDiscard }) {
   );
 }
 
+function BotApiForm({ api, onSave }) {
+  const [baseUrl, setBaseUrl] = useState(api.baseUrl);
+  const [model, setModel] = useState(api.model);
+  const [key, setKey] = useState('');
+  const [clearKey, setClearKey] = useState(false);
+  const inputClass = 'mt-1 block w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-sm text-white';
+
+  const save = (event) => {
+    event.preventDefault();
+    onSave({ baseUrl, model, key, clearKey }, () => {
+      setKey('');
+      setClearKey(false);
+    });
+  };
+
+  return (
+    <form onSubmit={save} className="mb-3 space-y-2 rounded-lg border border-slate-700/60 p-2">
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="text-xs text-slate-300">
+          API 基础地址
+          <input type="url" required value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)}
+            placeholder="https://api.example.com/v1" maxLength={1000} className={inputClass} />
+        </label>
+        <label className="text-xs text-slate-300">
+          模型 ID
+          <input required value={model} onChange={(event) => setModel(event.target.value)}
+            placeholder="服务商提供的模型 ID" maxLength={200} className={inputClass} />
+        </label>
+      </div>
+      <label className="block text-xs text-slate-300">
+        API 密钥
+        <input type="password" autoComplete="new-password" value={key} maxLength={2048}
+          onChange={(event) => { setKey(event.target.value); setClearKey(false); }}
+          placeholder={api.hasKey ? '已配置，地址相同时留空会保留' : '免认证服务可留空'}
+          className={inputClass} />
+      </label>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="submit" className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white">
+          保存 API 配置
+        </button>
+        {api.hasKey && (
+          <label className="flex items-center gap-1.5 text-xs text-slate-300">
+            <input type="checkbox" checked={clearKey}
+              onChange={(event) => { setClearKey(event.target.checked); if (event.target.checked) setKey(''); }} />
+            清除已保存密钥
+          </label>
+        )}
+      </div>
+    </form>
+  );
+}
+
+function HostBotPanel({ gameState, onConfigure, onConfigureApi, onRemove }) {
+  const bot = gameState.aiBot;
+  const playerId = bot?.playerId;
+  const savedPersonality = bot?.personality ?? '';
+  const [personality, setPersonality] = useState(savedPersonality);
+
+  useEffect(() => {
+    setPersonality(savedPersonality);
+  }, [gameState.roomId, playerId, savedPersonality]);
+
+  if (!bot) return null;
+  const waiting = gameState.status === 'waiting';
+  const canSave = bot.configured && personality.trim() && (bot.playerId || (waiting && gameState.players.length < 9));
+
+  return (
+    <section className="rounded-xl border border-indigo-500/30 bg-indigo-950/20 p-3">
+      <h4 className="mb-2 text-sm font-bold text-indigo-200">AI 玩家</h4>
+      <BotApiForm key={JSON.stringify([gameState.roomId, bot.api.baseUrl, bot.api.model])}
+        api={bot.api} onSave={onConfigureApi} />
+      <form onSubmit={(event) => { event.preventDefault(); if (canSave) onConfigure(personality); }}>
+        <label htmlFor="bot-personality" className="text-xs text-slate-300">身份与性格（放在系统提示词开头）</label>
+        <textarea
+          id="bot-personality"
+          className="mt-1 block w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-sm text-white"
+          rows={3}
+          maxLength={2000}
+          value={personality}
+          onChange={(event) => setPersonality(event.target.value)}
+        />
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button type="submit" disabled={!canSave} className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">
+            {bot.playerId ? '保存设定' : '添加 AI Bot'}
+          </button>
+          {bot.playerId && waiting && (
+            <button type="button" onClick={onRemove} className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-slate-200">
+              移除 AI Bot
+            </button>
+          )}
+        </div>
+      </form>
+      <h5 className="mb-1 mt-3 text-xs font-semibold text-slate-300">API 调用结果（最近 50 条）</h5>
+      {bot.logs.length === 0 ? (
+        <p className="text-xs text-slate-400">暂无调用</p>
+      ) : (
+        <ul className="max-h-56 space-y-1.5 overflow-y-auto">
+          {[...bot.logs].reverse().map((log) => (
+            <li key={log.id} className="rounded-lg bg-slate-950/70 p-2 text-xs text-slate-300">
+              <div>{new Date(log.time).toLocaleTimeString()} · 第 {log.round} 轮 · {log.result}</div>
+              {log.output && <pre className="mt-1 whitespace-pre-wrap break-all text-slate-100">{log.output}</pre>}
+              {log.action && <div className="mt-1 break-all">{JSON.stringify(log.action)}</div>}
+              {log.error && <div className="mt-1 break-all text-amber-300">{log.error}</div>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function HostConsoleModal({
   open,
   gameState,
@@ -351,6 +462,9 @@ export function HostConsoleModal({
   onChangePassword,
   onForceDiscard,
   onScheduleEvent,
+  onConfigureBot,
+  onConfigureBotApi,
+  onRemoveBot,
 }) {
   const [editingId, setEditingId] = useState(null);
   const [editingName, setEditingName] = useState('');
@@ -438,6 +552,7 @@ export function HostConsoleModal({
 
         {/* 内容区 */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          <HostBotPanel gameState={gameState} onConfigure={onConfigureBot} onConfigureApi={onConfigureBotApi} onRemove={onRemoveBot} />
           {/* 突发事件调度（下轮生效） */}
           <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-3">
             <div className="flex items-center justify-between mb-2">
@@ -582,7 +697,7 @@ export function HostConsoleModal({
                             <Pencil className="h-3 w-3" /> 改名
                           </button>
                         )}
-                        {canSwitchRole && (
+                        {canSwitchRole && !p.isBot && (
                           <button
                             onClick={() => onSwitchRole(p.id, 'spectator')}
                             className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] text-slate-200 hover:bg-slate-700 cursor-pointer"

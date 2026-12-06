@@ -34,6 +34,23 @@ cd ../client && npm install && npm run build
 cd ../server && node src/index.js
 ```
 
+### AI 玩家
+
+在「主持人控制台 → AI 玩家」填写兼容 Chat Completions 的 API 基础地址、模型 ID 和密钥，点击「保存 API 配置」。房间配置保存在服务端内存中，服务重启后需重新设置。API 基础地址填到版本路径（例如 `https://api.example.com/v1`），服务端会拼接 `/chat/completions`。更换地址时需要重新填写密钥。房间自填地址支持可通过公网 IPv4 访问的 HTTPS 服务商域名。
+
+服务端也可以用环境变量提供默认配置或指定本地及内网模型地址。PowerShell 示例如下。
+
+```powershell
+$env:AI_API_BASE_URL = 'https://your-provider.example/v1'
+$env:AI_MODEL = 'your-model-id'
+$env:AI_API_KEY = 'your-api-key'
+.\start.ps1
+```
+
+免认证服务可以留空密钥。Docker 部署时，可以将这些环境变量传入容器。
+
+等待开局时，主持人在「控制台 → AI 玩家」填写身份与性格并添加 Bot。每个房间可以添加一个 Bot，占用一个普通玩家座位。设定放在系统提示词开头，主持人可以在对局中修改。控制台会显示最近 50 次调用的模型文本、执行结果和错误。模型调用超时或返回无效动作时，Bot 会尝试当前阶段的默认动作。
+
 ### Docker 部署
 根目录已提供 [Dockerfile](Dockerfile)，默认监听 `7860` 端口（可直接用于 Hugging Face Spaces 等容器平台）：
 ```bash

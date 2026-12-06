@@ -463,6 +463,7 @@ export function recordMatchResult(room, endingType) {
         : 0;
 
     for (const p of room.players || []) {
+      if (p.isBot) continue;
       const rec = getOrCreatePlayerRecord(p.nickname);
       const isWinner = winnerIds.has(p.id);
       const ms = p.matchStats || {};

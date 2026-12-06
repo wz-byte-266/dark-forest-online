@@ -692,6 +692,12 @@ export default function App() {
         onForceDiscard={(pid, cid) => emitAction('gm_force_discard', { playerId: pid, cardId: cid })}
       />
       <HostConsoleModal
+        onConfigureBotApi={(config, onSaved) => emitAction('gm_configure_ai_api', config, () => {
+          onSaved();
+          showToast('已保存 AI API 配置');
+        })}
+        onConfigureBot={(personality) => emitAction('gm_configure_ai_bot', { personality })}
+        onRemoveBot={() => emitAction('gm_remove_ai_bot')}
         open={showHostConsole && isHost}
         gameState={gameState}
         onClose={() => setShowHostConsole(false)}

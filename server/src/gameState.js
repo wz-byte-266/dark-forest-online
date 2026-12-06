@@ -979,7 +979,7 @@ function eliminatePlayer(room, victim, attacker, logParts) {
   }
 }
 
-function getEffectiveCardCost(room, card) {
+export function getEffectiveCardCost(room, card) {
   let cost = Number(card.cost || 0);
   const evtId = room.currentEvent?.id;
   if (evtId === 'cost_plus_one') {
@@ -2533,6 +2533,7 @@ export function gmSwitchRole(room, targetId, targetRole) {
   if (targetRole === 'spectator') {
     const pIdx = room.players.findIndex((p) => p.id === targetId);
     if (pIdx === -1) return { error: '未找到该玩家' };
+    if (room.players[pIdx].isBot) return { error: '请从 AI 玩家面板移除 Bot' };
     const [p] = room.players.splice(pIdx, 1);
     room.spectators.push({
       id: p.id,
@@ -2730,7 +2731,8 @@ export function getClientView(room, client, { includeChat = false } = {}) {
       alive: p.alive,
       energy: p.energy,
       handCount: p.hand.length,
-      profileSkin: getPublicProfileSkin(p.nickname),
+      isBot: Boolean(p.isBot),
+      profileSkin: p.isBot ? null : getPublicProfileSkin(p.nickname),
       buildings: visibleBuildings,
       revealedBroadcasts: p.revealedBroadcasts,
       techLockTurns: p.techLockTurns || 0,

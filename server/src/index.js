@@ -47,7 +47,7 @@ import {
   gmChangePassword,
   gmScheduleEvent,
   gmEndGame,
-  getClientView,
+  getClientView as getGameView,
   musicAddTrack,
   musicRemoveTrack,
   musicTogglePlay,
@@ -59,6 +59,7 @@ import {
   musicClearQueue,
   musicTrackEnded,
 } from './gameState.js';
+import { configureBot, configureBotApi, removeBot, scheduleBot, getBotConsole } from './aiBot.js';
 import { searchNeteaseSongs, resolveNeteaseSong } from './musicService.js';
 import {
   getStatsOverview,
@@ -198,13 +199,19 @@ function publishProfileSkin(result) {
   }
 }
 
+function getClientView(room, client) {
+  const view = getGameView(room, client);
+  if (client.role === 'host') view.aiBot = getBotConsole(room);
+  return view;
+}
+
 function broadcastRoomState(room) {
   const unsentChats = flushUnsentChats(room);
   if (unsentChats.length > 0) {
     io.to(room.roomId).emit('chat_append', unsentChats);
   }
   if (room.host && room.host.connected && room.host.socketId) {
-    io.to(room.host.socketId).emit(
+    io.sockets.sockets.get(room.host.socketId)?.emit(
       'state_update',
       getClientView(room, { role: 'host', id: room.host.id, nickname: room.host.nickname })
     );
@@ -225,6 +232,7 @@ function broadcastRoomState(room) {
       );
     }
   }
+  scheduleBot(room, broadcastRoomState);
 }
 
 io.on('connection', (socket) => {
@@ -251,7 +259,7 @@ io.on('connection', (socket) => {
     if (res.pendingApproval) {
       // 仅通知主持人更新待审批列表
       if (room.host && room.host.connected && room.host.socketId) {
-        io.to(room.host.socketId).emit(
+        io.sockets.sockets.get(room.host.socketId)?.emit(
           'state_update',
           getClientView(room, { role: 'host', id: room.host.id, nickname: room.host.nickname })
         );
@@ -301,7 +309,7 @@ io.on('connection', (socket) => {
       room.pendingRequests.splice(idx, 1);
       socketToRoom.delete(socket.id);
       if (room.host && room.host.connected && room.host.socketId) {
-        io.to(room.host.socketId).emit(
+        io.sockets.sockets.get(room.host.socketId)?.emit(
           'state_update',
           getClientView(room, { role: 'host', id: room.host.id, nickname: room.host.nickname })
         );
@@ -356,6 +364,9 @@ io.on('connection', (socket) => {
     if (cb) cb({ ok: true });
   };
 
+  socket.on('gm_configure_ai_api', withHost(configureBotApi));
+  socket.on('gm_configure_ai_bot', withHost(configureBot));
+  socket.on('gm_remove_ai_bot', withHost(removeBot));
   socket.on('gm_start_game', withHost((room) => startGame(room)));
   socket.on('gm_next_turn', withHost((room) => advanceTurn(room)));
   socket.on('gm_resolve_strike', withHost((room, { strikeId }) => resolveStrike(room, strikeId)));
