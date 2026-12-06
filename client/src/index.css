@@ -215,8 +215,148 @@
   box-shadow: inset 0 0 100px rgba(225, 29, 72, 0.16);
 }
 
+[data-theme="theme_mihu"],
+.df-theme-cover[data-art="theme_mihu"] {
+  --df-photo-art: url("./assets/theme-backgrounds/mihu-landscape.jpg");
+}
+
+[data-theme="theme_liangxiao"],
+.df-theme-cover[data-art="theme_liangxiao"] {
+  --df-photo-art: url("./assets/theme-backgrounds/liangxiao-landscape.jpg");
+}
+
+[data-theme="theme_kongbai"],
+.df-theme-cover[data-art="theme_kongbai"] {
+  --df-photo-art: url("./assets/theme-backgrounds/kongbai-landscape.jpg");
+}
+
+[data-theme="theme_qian"],
+.df-theme-cover[data-art="theme_qian"] {
+  --df-photo-art: url("./assets/theme-backgrounds/qian-landscape.jpg");
+}
+
+@media (orientation: portrait) {
+  [data-theme="theme_mihu"],
+  .df-theme-cover[data-art="theme_mihu"] {
+    --df-photo-art: url("./assets/theme-backgrounds/mihu-portrait.jpg");
+  }
+
+  [data-theme="theme_liangxiao"],
+  .df-theme-cover[data-art="theme_liangxiao"] {
+    --df-photo-art: url("./assets/theme-backgrounds/liangxiao-portrait.jpg");
+  }
+
+  [data-theme="theme_kongbai"],
+  .df-theme-cover[data-art="theme_kongbai"] {
+    --df-photo-art: url("./assets/theme-backgrounds/kongbai-portrait.jpg");
+  }
+
+  [data-theme="theme_qian"],
+  .df-theme-cover[data-art="theme_qian"] {
+    --df-photo-art: url("./assets/theme-backgrounds/qian-portrait-1.jpg");
+  }
+
+  [data-qian-portrait="2"] [data-art="theme_qian"],
+  [data-theme="theme_qian"][data-qian-portrait="2"] {
+    --df-photo-art: url("./assets/theme-backgrounds/qian-portrait-2.jpg");
+  }
+}
+
+[data-theme]:is([data-theme="theme_mihu"], [data-theme="theme_liangxiao"], [data-theme="theme_kongbai"], [data-theme="theme_qian"]) .df-app-bg,
+.df-theme-cover:is([data-art="theme_mihu"], [data-art="theme_liangxiao"], [data-art="theme_kongbai"], [data-art="theme_qian"]) {
+  background: var(--df-photo-art) center / cover no-repeat #020617;
+}
+
+[data-theme="theme_mihu"] {
+  --df-accent: #852429;
+  --df-accent-glow: #85242970;
+  --df-panel-bg: #310d11e6;
+  --df-panel-border: #852429;
+  --df-planet-fill: #852429;
+  --df-planet-border: #fff;
+  --df-home-planet-fill: #5e161c;
+  --df-home-planet-border: #fff;
+  --color-cyan-200: #fff;
+  --color-cyan-300: #fff;
+  --color-cyan-400: #fff;
+  --color-cyan-500: #852429;
+  --color-cyan-600: #6b1b20;
+  --color-cyan-900: #471115;
+  --color-cyan-950: #310d11;
+  --color-sky-200: #fff;
+  --color-sky-300: #fff;
+  --color-sky-500: #852429;
+  --color-sky-600: #6b1b20;
+  --color-sky-900: #471115;
+  --color-sky-950: #310d11;
+}
+
+[data-theme="theme_mihu"] .df-join-submit {
+  background: #852429;
+}
+
+[data-theme="theme_mihu"] .df-join-submit:enabled:hover {
+  background: #6b1b20;
+}
+
+@media (orientation: portrait) {
+  [data-theme="theme_liangxiao"] {
+    --df-accent: #174735;
+    --df-accent-glow: #17473580;
+    --df-panel-bg: #102c22e6;
+    --df-panel-border: #28654c;
+    --df-planet-fill: #174735;
+    --df-planet-border: #7ac3a0;
+    --df-home-planet-fill: #245d45;
+    --df-home-planet-border: #d0f5e1;
+    --color-cyan-200: #d0f5e1;
+    --color-cyan-300: #a9dbbf;
+    --color-cyan-400: #7ac3a0;
+    --color-cyan-500: #28654c;
+    --color-cyan-600: #174735;
+    --color-cyan-900: #133a2a;
+    --color-cyan-950: #102c22;
+    --color-sky-200: #d0f5e1;
+    --color-sky-300: #a9dbbf;
+    --color-sky-500: #28654c;
+    --color-sky-600: #174735;
+    --color-sky-900: #133a2a;
+    --color-sky-950: #102c22;
+  }
+
+  [data-theme="theme_liangxiao"] .df-themed-panel {
+    background-color: var(--df-panel-bg);
+    border-color: var(--df-panel-border);
+  }
+
+  [data-theme="theme_liangxiao"] .df-join-submit {
+    background: #174735;
+  }
+
+  [data-theme="theme_liangxiao"] .df-join-submit:enabled:hover {
+    background: #28654c;
+  }
+}
+
+[data-theme]:is([data-theme="theme_mihu"], [data-theme="theme_liangxiao"], [data-theme="theme_qian"]) {
+  --df-star-label-outline: #020617;
+}
+
+@media (orientation: landscape) {
+  [data-theme="theme_kongbai"] {
+    --df-star-label-outline: #020617;
+  }
+}
+
+:is([data-star-state="normal"], [data-star-state="home"]) .df-star-label {
+  paint-order: stroke;
+  stroke: var(--df-star-label-outline, none);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
 /* 主题适配的面板调色覆盖 */
-[data-theme]:not([data-theme="theme_default"]) .df-themed-panel {
+[data-theme]:not([data-theme="theme_default"], [data-theme="theme_liangxiao"], [data-theme="theme_kongbai"], [data-theme="theme_qian"]) .df-themed-panel {
   background-color: var(--df-panel-bg) !important;
   border-color: var(--df-panel-border) !important;
   box-shadow: 0 4px 24px -6px var(--df-accent-glow);

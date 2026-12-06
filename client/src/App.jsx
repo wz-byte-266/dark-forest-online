@@ -18,7 +18,7 @@ import DanmakuLayer from './components/DanmakuLayer';
 import MusicPlayer from './components/MusicPlayer';
 import StatsModal from './components/StatsModal';
 import BlurSettings, { BLUR_AREAS, loadBlurSettings, saveBlurSettings } from './components/BlurSettings';
-import { loadCosmetics, normalizeCosmetics, saveCosmetics } from './cosmetics';
+import { loadCosmetics, loadQianPortrait, normalizeCosmetics, saveCosmetics, saveQianPortrait } from './cosmetics';
 import {
   BroadcastResponseModal,
   BroadcastSelectModal,
@@ -58,6 +58,12 @@ export default function App() {
     setShowStats(true);
   };
   const [cosmeticsProfile, setCosmeticsProfile] = useState(loadCosmetics);
+  const [qianPortrait, setQianPortrait] = useState(loadQianPortrait);
+  useEffect(() => {
+    document.documentElement.dataset.qianPortrait = qianPortrait;
+    saveQianPortrait(qianPortrait);
+  }, [qianPortrait]);
+
   const cosmeticsRevision = useRef(0);
   const equippedCosmetics = cosmeticsProfile.equippedCosmetics;
   const [previewCosmetics, setPreviewCosmetics] = useState(null);
@@ -326,6 +332,8 @@ export default function App() {
         error={joinError}
         pendingApproval={pendingApproval}
         equippedCosmetics={equippedCosmetics}
+        qianPortrait={qianPortrait}
+        onQianPortraitChange={setQianPortrait}
         onPreviewCosmetics={setPreviewCosmetics}
         onCosmeticsChanged={handleCosmeticsChanged}
         onCancelApproval={() => {
@@ -727,6 +735,8 @@ export default function App() {
         initialTab={statsInitialTab}
         isHost={isHost}
         equippedCosmetics={equippedCosmetics}
+        qianPortrait={qianPortrait}
+        onQianPortraitChange={setQianPortrait}
         onPreviewCosmetics={setPreviewCosmetics}
         onCosmeticsChanged={handleCosmeticsChanged}
       />

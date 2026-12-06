@@ -68,6 +68,8 @@ export default function StatsModal({
   initialTab = 'leaderboard',
   isHost = false,
   equippedCosmetics = { theme: 'theme_default', card: 'card_default' },
+  qianPortrait = 1,
+  onQianPortraitChange,
   onPreviewCosmetics,
   onCosmeticsChanged,
 }) {
@@ -637,7 +639,22 @@ export default function StatsModal({
                               {equipped ? '使用中' : owned ? '已拥有' : item.price === 0 ? '免费' : `${item.price} 积分`}
                             </span>
                           </div>
-                          <p className="flex-1 text-xs leading-relaxed text-slate-400">{item.description}</p>
+                          {item.description && <p className="flex-1 text-xs leading-relaxed text-slate-400">{item.description}</p>}
+                          {item.id === 'theme_qian' && (
+                            <div role="group" aria-label="七安竖屏背景" className="flex flex-wrap gap-2">
+                              {[1, 2].map((portrait) => (
+                                <button
+                                  key={portrait}
+                                  type="button"
+                                  aria-pressed={qianPortrait === portrait}
+                                  onClick={() => onQianPortraitChange(portrait)}
+                                  className="min-h-9 cursor-pointer rounded-lg border border-slate-700 px-3 text-xs text-slate-300 aria-pressed:border-violet-400 aria-pressed:text-violet-100"
+                                >
+                                  竖屏图 {portrait}
+                                </button>
+                              ))}
+                            </div>
+                          )}
                           <div className="flex gap-2 pt-1">
                             {item.type === 'theme' && <button
                               type="button"

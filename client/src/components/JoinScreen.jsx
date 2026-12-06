@@ -11,6 +11,8 @@ export default function JoinScreen({
   onCancelApproval,
   equippedCosmetics,
   initialNickname = '',
+  qianPortrait,
+  onQianPortraitChange,
   onPreviewCosmetics,
   onCosmeticsChanged,
 }) {
@@ -177,6 +179,8 @@ export default function JoinScreen({
         onClose={() => setShowStats(false)}
         currentNickname={nickname}
         equippedCosmetics={equippedCosmetics}
+        qianPortrait={qianPortrait}
+        onQianPortraitChange={onQianPortraitChange}
         onPreviewCosmetics={onPreviewCosmetics}
         onCosmeticsChanged={onCosmeticsChanged}
       />

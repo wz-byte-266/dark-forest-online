@@ -1,4 +1,21 @@
 const STORAGE_KEY = 'dark_forest_cosmetics';
+const QIAN_PORTRAIT_KEY = 'dark_forest_qian_portrait';
+
+export function loadQianPortrait() {
+  try {
+    return localStorage.getItem(QIAN_PORTRAIT_KEY) === '2' ? 2 : 1;
+  } catch {
+    return 1;
+  }
+}
+
+export function saveQianPortrait(portrait) {
+  try {
+    localStorage.setItem(QIAN_PORTRAIT_KEY, String(portrait));
+  } catch {
+    // 当前页面仍可切换背景。
+  }
+}
 
 const DEFAULT_COSMETICS = {
   theme: 'theme_default',

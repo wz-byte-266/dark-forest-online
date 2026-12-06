@@ -190,6 +190,30 @@ export const DEFAULT_EQUIPPED_COSMETICS = {
 
 export const COSMETICS_CATALOG = [
   {
+    id: 'theme_mihu',
+    type: 'theme',
+    name: '迷糊',
+    price: 66,
+  },
+  {
+    id: 'theme_liangxiao',
+    type: 'theme',
+    name: '凉洨',
+    price: 66,
+  },
+  {
+    id: 'theme_kongbai',
+    type: 'theme',
+    name: '空白',
+    price: 66,
+  },
+  {
+    id: 'theme_qian',
+    type: 'theme',
+    name: '七安',
+    price: 66,
+  },
+  {
     id: 'theme_macaron_day',
     type: 'theme',
     name: '马卡龙晴空',

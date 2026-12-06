@@ -414,8 +414,8 @@ function StarMapSVG({
             selectingTargetForCard && !isCleared && inBroadcastRange && matchesStrategyRule
           );
 
-          let fill = '#0f172a';
-          let stroke = '#38bdf8';
+          let fill = 'var(--df-planet-fill, #0f172a)';
+          let stroke = 'var(--df-planet-border, #38bdf8)';
           if (isCleared) {
             fill = '#1e1b4b';
             stroke = '#475569';
@@ -423,8 +423,8 @@ function StarMapSVG({
             fill = '#450a0a';
             stroke = '#f87171';
           } else if (isMyStar) {
-            fill = '#083344';
-            stroke = '#22d3ee';
+            fill = 'var(--df-home-planet-fill, #083344)';
+            stroke = 'var(--df-home-planet-border, #22d3ee)';
           }
 
           return (
