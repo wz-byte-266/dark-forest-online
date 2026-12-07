@@ -404,10 +404,13 @@ export const COSMIC_EVENTS = [
   },
 ];
 
-export function createFullDeck() {
+export function createFullDeck({ excludeRevivalCards = false } = {}) {
   const deck = [];
   let uid = 1;
   for (const tpl of CARD_TEMPLATES) {
+    if (excludeRevivalCards && (
+      tpl.templateId === 'str_civilization_years' || tpl.templateId === 'str_years_civilization'
+    )) continue;
     for (let i = 0; i < tpl.count; i++) {
       deck.push({
         id: `card_${uid++}_${tpl.templateId}`,

@@ -47,6 +47,7 @@ export function getOrCreateRoom(roomId = 'default') {
       players: [], // [{ id, sessionId, nickname, socketId, connected, starId, energy, hand, buildings, revealedBroadcasts, alive }]
       spectators: [], // [{ id, sessionId, nickname, socketId, connected }]
       deck: [],
+      excludeRevivalCards: false,
       discardPile: [],
       destroyedStars: [], // 恒星被毁灭的星系 ID
       revivedStars: [], // 恒星复苏的星系 ID（造物上限为 2）
@@ -430,13 +431,20 @@ export function drawCards(room, player, count) {
   return drawn;
 }
 
+export function gmSetExcludeRevivalCards(room, excludeRevivalCards) {
+  if (room.status !== 'waiting') return { error: '只能在开局前设置复活牌' };
+  if (typeof excludeRevivalCards !== 'boolean') return { error: '无效的复活牌设置' };
+  room.excludeRevivalCards = excludeRevivalCards;
+  return { ok: true };
+}
+
 export function startGame(room) {
   if (room.players.length < 3 || room.players.length > 9) {
     return { error: `需要 3~9 名玩家才能开始游戏（当前 ${room.players.length} 人）` };
   }
 
   const stars = shuffleArray([1, 2, 3, 4, 5, 6, 7, 8, 9]);
-  room.deck = shuffleArray(createFullDeck());
+  room.deck = shuffleArray(createFullDeck({ excludeRevivalCards: room.excludeRevivalCards }));
   room.discardPile = [];
   room.destroyedStars = [];
   room.revivedStars = [];
@@ -2826,6 +2834,7 @@ export function getClientView(room, client, { includeChat = false } = {}) {
     nextRoundEventId: isHost ? room.nextRoundEventId : null,
     cosmicEvents: isHost ? COSMIC_EVENTS : [],
     deckCount: room.deck.length,
+    excludeRevivalCards: room.excludeRevivalCards,
     discardCount: room.discardPile.length,
     destroyedStars: room.destroyedStars,
     revivedStars: room.revivedStars || [],

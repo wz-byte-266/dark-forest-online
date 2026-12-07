@@ -620,6 +620,7 @@ export default function App() {
           <HostControlBar
             gameState={gameState}
             onStartGame={() => emitAction('gm_start_game')}
+            onSetExcludeRevivalCards={(excludeRevivalCards) => emitAction('gm_set_exclude_revival_cards', { excludeRevivalCards })}
             onNextTurn={() => emitAction('gm_next_turn')}
             onResolveStrike={(strikeId) => emitAction('gm_resolve_strike', { strikeId })}
             onEndGame={() => emitAction('gm_end_game')}

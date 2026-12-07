@@ -3,6 +3,7 @@ import { Play, SkipForward, RotateCcw, Crosshair, Users, Flag } from 'lucide-rea
 export default function HostControlBar({
   gameState,
   onStartGame,
+  onSetExcludeRevivalCards,
   onNextTurn,
   onResolveStrike,
   onEndGame,
@@ -12,6 +13,7 @@ export default function HostControlBar({
 }) {
   const strikes = gameState.inTransitStrikes || [];
   const pendingCount = (gameState.pendingRequests || []).length;
+  const excludeRevivalCards = Boolean(gameState.excludeRevivalCards);
 
   return (
     <div className="df-host-controls flex flex-col md:flex-row h-full w-full items-stretch md:items-center justify-between gap-2 md:gap-3 rounded-2xl bg-slate-950/50 px-3 md:px-4 py-2">
@@ -33,6 +35,23 @@ export default function HostControlBar({
               className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-40 cursor-pointer"
             >
               <Play className="h-3.5 w-3.5" /> 开始游戏 ({(gameState.players || []).length}/3~9人)
+            </button>
+          )}
+
+          {gameState.status === 'waiting' && (
+            <button
+              type="button"
+              onClick={() => onSetExcludeRevivalCards(!excludeRevivalCards)}
+              aria-pressed={excludeRevivalCards}
+              aria-label="移除复活牌"
+              title="同时控制「给文明以岁月」和「给岁月以文明」"
+              className={`rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer ${
+                excludeRevivalCards
+                  ? 'border-indigo-400/40 bg-indigo-500/20 text-indigo-200 hover:bg-indigo-500/30'
+                  : 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
+              }`}
+            >
+              复活牌：{excludeRevivalCards ? '已移除' : '保留'}
             </button>
           )}
 

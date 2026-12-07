@@ -16,6 +16,7 @@ import {
   addChatMessage,
   flushUnsentChats,
   startGame,
+  gmSetExcludeRevivalCards,
   resetGame,
   advanceTurn,
   resolveStrike,
@@ -368,6 +369,9 @@ io.on('connection', (socket) => {
   socket.on('gm_configure_ai_bot', withHost(configureBot));
   socket.on('gm_remove_ai_bot', withHost(removeBot));
   socket.on('gm_start_game', withHost((room) => startGame(room)));
+  socket.on('gm_set_exclude_revival_cards', withHost((room, { excludeRevivalCards }) =>
+    gmSetExcludeRevivalCards(room, excludeRevivalCards)
+  ));
   socket.on('gm_next_turn', withHost((room) => advanceTurn(room)));
   socket.on('gm_resolve_strike', withHost((room, { strikeId }) => resolveStrike(room, strikeId)));
   socket.on('gm_end_game', withHost((room) => gmEndGame(room)));
