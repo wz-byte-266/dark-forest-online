@@ -459,39 +459,76 @@ function ensurePlayerCosmetics(rec) {
   }
 }
 
+function createPlayerRecord(cleanName, key) {
+  return {
+    key,
+    nickname: cleanName,
+    gamesPlayed: 0,
+    wins: 0,
+    soloWins: 0,
+    jointWins: 0,
+    deterrenceWins: 0,
+    peaceWins: 0,
+    eternalDarknessGames: 0,
+    eliminations: 0,
+    buildingsBuilt: 0,
+    dimensionalUsed: 0,
+    coopPlayed: 0,
+    disguisePlayed: 0,
+    blackDomainActivated: 0,
+    points: 0,
+    totalPointsEarned: 0,
+    unlockedCosmetics: [...Object.values(DEFAULT_EQUIPPED_COSMETICS)],
+    equippedCosmetics: { ...DEFAULT_EQUIPPED_COSMETICS },
+    achievements: [],
+    lastPlayedAt: null,
+  };
+}
+
 function getOrCreatePlayerRecord(nickname) {
   const cleanName = String(nickname || '').trim();
   const key = cleanName.toLowerCase();
-  if (!store.players[key]) {
-    store.players[key] = {
-      key,
-      nickname: cleanName,
-      gamesPlayed: 0,
-      wins: 0,
-      soloWins: 0,
-      jointWins: 0,
-      deterrenceWins: 0,
-      peaceWins: 0,
-      eternalDarknessGames: 0,
-      eliminations: 0,
-      buildingsBuilt: 0,
-      dimensionalUsed: 0,
-      coopPlayed: 0,
-      disguisePlayed: 0,
-      blackDomainActivated: 0,
-      points: 0,
-      totalPointsEarned: 0,
-      unlockedCosmetics: [...Object.values(DEFAULT_EQUIPPED_COSMETICS)],
-      equippedCosmetics: { ...DEFAULT_EQUIPPED_COSMETICS },
-      achievements: [],
-      lastPlayedAt: null,
-    };
+  if (!Object.hasOwn(store.players, key)) {
+    Object.defineProperty(store.players, key, {
+      value: createPlayerRecord(cleanName, key),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
   }
   const rec = store.players[key];
   rec.nickname = cleanName; // 保持最新显示昵称
   if (!Array.isArray(rec.achievements)) rec.achievements = [];
   ensurePlayerCosmetics(rec);
   return rec;
+}
+
+export function getPointsBalance(nickname) {
+  const key = nickname.trim().toLowerCase();
+  return Object.hasOwn(store.players, key) ? store.players[key].points || 0 : 0;
+}
+
+export function adjustPlayerPoints(nickname, delta, { earned = false } = {}) {
+  if (!Number.isSafeInteger(delta) || delta === 0) {
+    return { error: '调整积分必须为非零整数' };
+  }
+  const points = getPointsBalance(nickname) + delta;
+  if (points < 0) return { error: '扣减积分不能超过当前余额' };
+  if (!Number.isSafeInteger(points)) return { error: '积分余额超出有效范围' };
+
+  const cleanName = nickname.trim();
+  const key = cleanName.toLowerCase();
+  const record = Object.hasOwn(store.players, key)
+    ? store.players[key]
+    : createPlayerRecord(cleanName, key);
+  const updated = {
+    ...record,
+    key,
+    points,
+    totalPointsEarned: (record.totalPointsEarned ?? (record.points || 0)) + (earned ? delta : 0),
+  };
+  if (!persistShopRecord(updated)) return { error: '保存积分失败，请重试' };
+  return { ok: true };
 }
 
 /**

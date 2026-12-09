@@ -9,6 +9,7 @@ export const BLUR_AREAS = [
   { id: 'hand', label: '手牌区', defaultBlur: 12, shatteredBlur: 4 },
   { id: 'seat', label: '玩家名片区', defaultBlur: 12, shatteredBlur: 4 },
   { id: 'chat', label: '公屏频道', defaultBlur: 12, shatteredBlur: 4 },
+  { id: 'stage', label: '画板与提示区', defaultBlur: 12, shatteredBlur: 4 },
 ];
 
 export function loadBlurSettings() {
@@ -33,7 +34,7 @@ export function saveBlurSettings(settings) {
   }
 }
 
-export default function BlurSettings({ values, onChange, onReset, onClose }) {
+export default function BlurSettings({ values, onChange, onReset, onClose, party = false }) {
   const dialogRef = useRef(null);
 
   useEffect(() => {
@@ -57,10 +58,11 @@ export default function BlurSettings({ values, onChange, onReset, onClose }) {
         </form>
       </div>
       <div className="space-y-3">
-        {BLUR_AREAS.map(({ id, label }) => (
+        {BLUR_AREAS.filter(({ id }) => party ? ['stage', 'seat', 'chat'].includes(id) : id !== 'stage')
+          .map(({ id, label }) => (
           <label key={id} className="block text-sm">
             <span className="flex items-center justify-between">
-              {label}
+              {party && id === 'seat' ? '大厅与玩家区' : party && id === 'chat' ? '猜词发言区' : label}
               <span aria-hidden="true" className="tabular-nums text-slate-300">{values[id]} px</span>
             </span>
             <input

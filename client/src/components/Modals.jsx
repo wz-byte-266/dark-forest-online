@@ -457,6 +457,7 @@ export function HostConsoleModal({
   onClose,
   onSwitchRole,
   onRenameUser,
+  onAdjustPoints,
   onHandleApproval,
   onToggleApproval,
   onChangePassword,
@@ -469,6 +470,10 @@ export function HostConsoleModal({
   const [editingId, setEditingId] = useState(null);
   const [editingName, setEditingName] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [pointsTargetId, setPointsTargetId] = useState('');
+  const [pointsAmount, setPointsAmount] = useState('');
+  const [pointsPending, setPointsPending] = useState(false);
+  const [pointsFeedback, setPointsFeedback] = useState(null);
 
   if (!open || !gameState) return null;
 
@@ -477,6 +482,22 @@ export function HostConsoleModal({
   const spectators = gameState.spectators || [];
   const pendingRequests = gameState.pendingRequests || [];
   const playerSlotsFull = players.length >= 9;
+  const pointsTargets = [...players.filter((player) => !player.isBot), ...spectators];
+  const pointsTarget = pointsTargets.find((user) => user.id === pointsTargetId) || pointsTargets[0];
+  const amount = Number(pointsAmount);
+  const canAdjustPoints = pointsTarget && Number.isSafeInteger(amount) && amount > 0 && !pointsPending;
+
+  const adjustPoints = (delta) => {
+    if (!canAdjustPoints) return;
+    setPointsPending(true);
+    setPointsFeedback(null);
+    onAdjustPoints(pointsTarget.id, delta, (error) => {
+      setPointsPending(false);
+      setPointsFeedback(error
+        ? { error }
+        : { message: `${pointsTarget.nickname} 的积分已${delta > 0 ? '增加' : '扣减'} ${amount} 分` });
+    });
+  };
 
   const startEdit = (user) => {
     setEditingId(user.id);
@@ -552,6 +573,56 @@ export function HostConsoleModal({
 
         {/* 内容区 */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          <section className="rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-xs">
+            <h4 className="mb-2 font-bold text-amber-300">用户积分</h4>
+            {pointsTarget ? (
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="grid gap-1 text-slate-300">
+                  用户
+                  <select
+                    value={pointsTarget.id}
+                    disabled={pointsPending}
+                    onChange={(event) => {
+                      setPointsTargetId(event.target.value);
+                      setPointsFeedback(null);
+                    }}
+                    className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5"
+                  >
+                    {pointsTargets.map((user) => (
+                      <option key={user.id} value={user.id}>{user.nickname}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="grid gap-1 text-slate-300">
+                  调整分值
+                  <input
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={pointsAmount}
+                    disabled={pointsPending}
+                    onChange={(event) => setPointsAmount(event.target.value)}
+                    className="w-24 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5"
+                  />
+                </label>
+                <button type="button" disabled={!canAdjustPoints} onClick={() => adjustPoints(amount)}
+                  className="rounded-lg bg-emerald-700 px-2.5 py-1.5 font-semibold text-white disabled:opacity-40">
+                  增加
+                </button>
+                <button type="button" disabled={!canAdjustPoints || amount > pointsTarget.points}
+                  onClick={() => adjustPoints(-amount)}
+                  className="rounded-lg bg-rose-700 px-2.5 py-1.5 font-semibold text-white disabled:opacity-40">
+                  扣减
+                </button>
+                <span className="py-1.5 text-amber-300">当前余额 {pointsTarget.points} 分</span>
+              </div>
+            ) : <p className="text-slate-400">房间内暂无可调整积分的用户</p>}
+            {pointsFeedback && (
+              <p role="status" className={`mt-2 ${pointsFeedback.error ? 'text-rose-300' : 'text-emerald-300'}`}>
+                {pointsFeedback.error || pointsFeedback.message}
+              </p>
+            )}
+          </section>
           <HostBotPanel gameState={gameState} onConfigure={onConfigureBot} onConfigureApi={onConfigureBotApi} onRemove={onRemoveBot} />
           {/* 突发事件调度（下轮生效） */}
           <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-3">

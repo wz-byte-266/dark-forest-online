@@ -52,8 +52,8 @@ export default function JoinScreen({
             <Sparkles className="h-6 w-6" />
           </div>
           <div>
-            <h1 className="text-xl font-bold tracking-wide text-slate-100">代号：黑暗森林</h1>
-            <p className="text-xs text-slate-400">在线多人实时策略桌游</p>
+            <h1 className="text-xl font-bold tracking-wide text-slate-100">精神病院の游戏室</h1>
+            <p className="text-xs text-slate-400">三体 · 黑暗森林 / 你画我猜 / 你说我猜</p>
           </div>
         </div>
 
@@ -108,9 +108,9 @@ export default function JoinScreen({
             <label className="block text-xs font-medium text-slate-400 mb-1.5">选择身份</label>
             <div className="grid grid-cols-3 gap-2">
               {[
-                { id: 'player', label: '玩家', icon: User, desc: '3~9人' },
+                { id: 'player', label: '玩家', icon: User, desc: '参与三体' },
                 { id: 'host', label: '主持人', icon: Shield, desc: '限1人' },
-                { id: 'spectator', label: '观众', icon: Eye, desc: '只读' },
+                { id: 'spectator', label: '观众', icon: Eye, desc: '可参与猜词' },
               ].map((item) => {
                 const Icon = item.icon;
                 const active = role === item.id;

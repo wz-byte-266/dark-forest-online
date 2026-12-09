@@ -6,7 +6,7 @@ import {
   shuffleArray,
 } from './constants.js';
 import { getShortestDistance, getStarsWithinRange } from './mapUtils.js';
-import { getPublicProfileSkin, recordMatchResult } from './statsService.js';
+import { getPointsBalance, getPublicProfileSkin, recordMatchResult } from './statsService.js';
 import { loadMusicPlaylist, saveMusicPlaylist } from './musicPlaylistStore.js';
 
 function createEmptyMatchStats() {
@@ -680,6 +680,12 @@ function applyTechLock(room, attackerName, cardName, target) {
 }
 
 export function resolveStrike(room, strikeId) {
+  const result = settleStrike(room, strikeId);
+  if (result.ok) resumeAfterEliminatedTurn(room);
+  return result;
+}
+
+function settleStrike(room, strikeId) {
   const idx = room.inTransitStrikes.findIndex((s) => s.id === strikeId);
   if (idx === -1) return { error: '未找到该在途打击' };
   const strike = room.inTransitStrikes[idx];
@@ -692,6 +698,7 @@ export function resolveStrike(room, strikeId) {
   if (strike.strikeType === 'tech_lock') {
     const target = room.players.find((p) => p.alive && p.id === strike.targetPlayerId);
     if (target) applyTechLock(room, strike.attackerName, strike.cardName, target);
+    checkVictoryCondition(room);
     return { ok: true };
   }
 
@@ -707,6 +714,7 @@ export function resolveStrike(room, strikeId) {
 
   if (room.clearedStars.includes(targetStar)) {
     publishArrival();
+    checkVictoryCondition(room);
     return { ok: true };
   }
 
@@ -776,6 +784,7 @@ export function resolveStrike(room, strikeId) {
     }
     publishArrival();
     triggerSwordholderAfterStrike(room, swordholderVictims, strike, targetStar);
+    checkVictoryCondition(room);
     return { ok: true };
   }
 
@@ -900,15 +909,31 @@ export function selectSwordholderTarget(room, playerId, targetAttackerId) {
     type: 'alert',
   });
 
-  // 继续结算剩余已到期（remainingRounds <= 0）的在途打击
   room.eliminationSeq = (room.eliminationSeq || 0) + 1;
+  settleDueStrikes(room);
+  if (!checkVictoryCondition(room)) resumeAfterEliminatedTurn(room);
+  return { ok: true };
+}
+
+function settleDueStrikes(room) {
   while (room.status === 'playing' && room.phase === 'action') {
     const nextDue = room.inTransitStrikes.find((s) => s.remainingRounds <= 0);
     if (!nextDue) break;
-    resolveStrike(room, nextDue.id);
+    settleStrike(room, nextDue.id);
   }
-  checkVictoryCondition(room);
-  return { ok: true };
+}
+
+function resumeAfterEliminatedTurn(room) {
+  if (room.status !== 'playing' || room.phase === 'swordholder_select' || getCurrentPlayer(room)?.alive) return;
+  // 结束已淘汰玩家回合中的交互；执剑人公开仍可按原规则完成。
+  room.pendingBroadcast = null;
+  room.pendingDeterrence = null;
+  room.pendingAlliance = null;
+  room.pendingAllianceAction = null;
+  room.pendingPeace = null;
+  room.phase = 'action';
+  settleDueStrikes(room);
+  if (room.status === 'playing' && room.phase === 'action') advanceTurn(room);
 }
 
 function eliminatePlayer(room, victim, attacker, logParts) {
@@ -1016,6 +1041,7 @@ export function gmScheduleEvent(room, eventId) {
 
 export function advanceTurn(room) {
   if (room.status !== 'playing') return { error: '游戏未在进行中' };
+  if (checkVictoryCondition(room)) return { ok: true };
 
   // 当前玩家回合结束时，将手牌补充至上限（特殊基础牌不占用手牌上限），并递减科技锁死剩余回合
   const endingPlayer = room.players[room.currentTurnIndex];
@@ -1046,17 +1072,20 @@ export function advanceTurn(room) {
     }
   }
 
-  // 寻找下一个存活玩家（若该玩家因黑洞维持能量耗尽而死，则继续顺延）
+  // 若候选玩家在回合开始时被淘汰，则继续寻找下一个存活玩家。
   for (let guard = 0; guard < room.players.length; guard++) {
     const total = room.players.length;
     let nextIdx = room.currentTurnIndex;
     let wrapped = false;
+    const passedPlayerIds = new Set();
     for (let step = 1; step <= total; step++) {
       const candidateIdx = (room.currentTurnIndex + step) % total;
+      const candidate = room.players[candidateIdx];
+      passedPlayerIds.add(candidate.id);
       if (candidateIdx <= room.currentTurnIndex) {
         wrapped = true;
       }
-      if (room.players[candidateIdx].alive) {
+      if (candidate.alive) {
         nextIdx = candidateIdx;
         break;
       }
@@ -1081,6 +1110,12 @@ export function advanceTurn(room) {
     }
     nextPlayer.allianceActionUsedThisTurn = false;
     nextPlayer.strikeSynthesisUsedThisTurn = false;
+    let turnMessage;
+
+    // 轮转经过发射者的座次时倒计时减一，淘汰后仍按该座次推进。
+    for (const strike of room.inTransitStrikes) {
+      if (passedPlayerIds.has(strike.attackerId)) strike.remainingRounds -= 1;
+    }
 
     // 检查低光速黑洞状态
     room.eliminationSeq = (room.eliminationSeq || 0) + 1;
@@ -1102,12 +1137,7 @@ export function advanceTurn(room) {
         nextPlayer.matchStats.blackDomainActivated += 1;
         if (nextPlayer.energy >= 1) {
           nextPlayer.energy -= 1;
-          addChatMessage(room, {
-            senderName: '系统',
-            senderRole: 'system',
-            text: `🔄 第 ${room.roundNumber} 轮：轮到【${nextPlayer.nickname}】行动（🕳️ 低光速黑洞停止回合产能，支付 1 点维持能量，剩余 ${nextPlayer.energy}）。`,
-            type: 'system',
-          });
+          turnMessage = `🔄 第 ${room.roundNumber} 轮：轮到【${nextPlayer.nickname}】行动（🕳️ 低光速黑洞停止回合产能，支付 1 点维持能量，剩余 ${nextPlayer.energy}）。`;
         } else {
           const bdLogs = [`🕳️ 【${nextPlayer.nickname}】的【低光速黑洞】维持能量耗尽！`];
           eliminatePlayer(room, nextPlayer, null, bdLogs);
@@ -1117,9 +1147,12 @@ export function advanceTurn(room) {
             text: bdLogs.join(' '),
             type: 'alert',
           });
-          if (checkVictoryCondition(room) || room.players.filter((p) => p.alive).length === 0) {
+          if (checkVictoryCondition(room)) {
             return { ok: true };
           }
+          room.eliminationSeq += 1;
+          settleDueStrikes(room);
+          if (room.status !== 'playing' || room.phase !== 'action') return { ok: true };
           continue;
         }
       }
@@ -1142,28 +1175,16 @@ export function advanceTurn(room) {
       }
       nextPlayer.energy += gained;
 
-      addChatMessage(room, {
-        senderName: '系统',
-        senderRole: 'system',
-        text: `🔄 第 ${room.roundNumber} 轮：轮到【${nextPlayer.nickname}】行动（能量 +${gained}，当前 ${nextPlayer.energy}）。`,
-        type: 'system',
-      });
+      turnMessage = `🔄 第 ${room.roundNumber} 轮：轮到【${nextPlayer.nickname}】行动（能量 +${gained}，当前 ${nextPlayer.energy}）。`;
     }
 
-    // 检查该玩家（或已淘汰玩家遗留的）在途打击倒计时
-    for (const s of room.inTransitStrikes) {
-      const atk = room.players.find((p) => p.id === s.attackerId);
-      if (s.attackerId === nextPlayer.id || !atk || !atk.alive) {
-        s.remainingRounds -= 1;
-      }
-    }
     room.eliminationSeq = (room.eliminationSeq || 0) + 1;
-    while (room.status === 'playing' && room.phase === 'action') {
-      const nextDue = room.inTransitStrikes.find((s) => s.remainingRounds <= 0);
-      if (!nextDue) break;
-      resolveStrike(room, nextDue.id);
-    }
+    settleDueStrikes(room);
+    if (room.status === 'playing' && room.phase === 'action' && !nextPlayer.alive) continue;
 
+    if (room.status === 'playing' && nextPlayer.alive && turnMessage) {
+      addChatMessage(room, { senderName: '系统', senderRole: 'system', text: turnMessage, type: 'system' });
+    }
     return { ok: true };
   }
 
@@ -2490,7 +2511,7 @@ export function gmToggleEliminate(room, targetPlayerId) {
     text: `🛠️ 主持人将【${p.nickname}】标记为 ${p.alive ? '存活' : '淘汰'}。`,
     type: 'alert',
   });
-  if (!p.alive) checkVictoryCondition(room);
+  if (!p.alive && !checkVictoryCondition(room)) resumeAfterEliminatedTurn(room);
   return { ok: true };
 }
 
@@ -2704,6 +2725,7 @@ export function getClientView(room, client, { includeChat = false } = {}) {
       energy: p.energy,
       handCount: p.hand.length,
       isBot: Boolean(p.isBot),
+      points: isHost && !p.isBot ? getPointsBalance(p.nickname) : undefined,
       profileSkin: p.isBot ? null : getPublicProfileSkin(p.nickname),
       buildings: visibleBuildings,
       revealedBroadcasts: p.revealedBroadcasts,
@@ -2849,6 +2871,7 @@ export function getClientView(room, client, { includeChat = false } = {}) {
           id: s.id,
           nickname: s.nickname,
           connected: s.connected,
+          points: getPointsBalance(s.nickname),
         }))
       : [],
     requireApproval: room.requireApproval,

@@ -15,11 +15,12 @@ export default function PlayerSeatCard({
 }) {
   return (
     <div
+      data-current-turn={isCurrentTurn || undefined}
       className={`df-player-seat ${getProfileSkinClass(player.profileSkin)} relative flex flex-col gap-1 rounded-xl border p-1.5 md:p-2 text-xs transition backdrop-blur-md shrink-0 min-w-[112px] max-w-[144px] md:min-w-[132px] md:max-w-[175px] ${
         !player.alive
           ? 'border-slate-800 bg-slate-950/60 opacity-55'
           : isCurrentTurn
-          ? 'border-amber-400 bg-slate-900/90 ring-2 ring-amber-400/50 shadow-lg shadow-amber-500/10'
+          ? 'bg-slate-900/90'
           : 'border-slate-800 bg-slate-900/75'
       }`}
     >

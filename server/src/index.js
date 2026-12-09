@@ -5,6 +5,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { Server } from 'socket.io';
 import cors from 'cors';
+import { createPartyGames } from './partyGames.js';
 
 import { STAR_ADJACENCY, STAR_METADATA } from './constants.js';
 import {
@@ -67,6 +68,7 @@ import {
   getShopData,
   buyCosmetic,
   equipCosmetic,
+  adjustPlayerPoints,
 } from './statsService.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -192,6 +194,13 @@ const io = new Server(server, {
 });
 
 const socketToRoom = new Map();
+const party = createPartyGames(io, (socket) => {
+  const roomId = socketToRoom.get(socket.id);
+  if (!roomId) return null;
+  const room = getOrCreateRoom(roomId);
+  const client = findClientBySocket(room, socket.id);
+  return client ? { room, person: client.entity } : null;
+});
 
 function publishProfileSkin(result) {
   if (result.item.type !== 'profile') return;
@@ -237,6 +246,7 @@ function broadcastRoomState(room) {
 }
 
 io.on('connection', (socket) => {
+  party.register(socket);
   socket.on('join_room', (payload = {}, cb) => {
     const { roomId = 'default', sessionId, nickname, role, password } = payload || {};
     const cleanRoomId = (roomId || 'default').trim() || 'default';
@@ -276,6 +286,8 @@ io.on('connection', (socket) => {
     }
 
     broadcastRoomState(room);
+    party.publish(room);
+    party.syncBoard(room, res.entity);
     socket.emit('chat_history', room.chatMessages);
     if (cb) {
       cb({
@@ -297,6 +309,8 @@ io.on('connection', (socket) => {
       'state_update',
       getClientView(room, { role: client.role, id: client.entity.id, nickname: client.entity.nickname })
     );
+    party.publish(room);
+    party.syncBoard(room, client.entity);
     socket.emit('chat_history', room.chatMessages);
     if (cb) cb({ ok: true });
   });
@@ -377,6 +391,13 @@ io.on('connection', (socket) => {
   socket.on('gm_end_game', withHost((room) => gmEndGame(room)));
   socket.on('gm_reset_game', withHost((room) => resetGame(room)));
   socket.on('gm_adjust_energy', withHost((room, { playerId, delta }) => gmAdjustEnergy(room, playerId, delta)));
+  socket.on('gm_adjust_points', withHost((room, payload) => {
+    const { targetId, delta } = payload || {};
+    const target = room.players.find((player) => player.id === targetId && !player.isBot)
+      || room.spectators.find((spectator) => spectator.id === targetId);
+    if (!target) return { error: '该用户不在本房间或无法调整积分' };
+    return adjustPlayerPoints(target.nickname, delta);
+  }));
   socket.on('gm_force_draw', withHost((room, { playerId, count }) => gmForceDraw(room, playerId, count)));
   socket.on('gm_force_discard', withHost((room, { playerId, cardId }) => gmForceDiscard(room, playerId, cardId)));
   socket.on('gm_toggle_eliminate', withHost((room, { playerId }) => gmToggleEliminate(room, playerId)));
@@ -404,6 +425,7 @@ io.on('connection', (socket) => {
       });
     }
     broadcastRoomState(room);
+    party.publish(room);
     if (cb) cb({ ok: true });
   });
 
@@ -477,8 +499,10 @@ io.on('connection', (socket) => {
     const roomId = socketToRoom.get(socket.id);
     if (!roomId) return;
     const room = getOrCreateRoom(roomId);
+    const person = findClientBySocket(room, socket.id)?.entity;
     disconnectSocket(room, socket.id);
     socketToRoom.delete(socket.id);
+    party.disconnect(room, person);
     broadcastRoomState(room);
   });
 });

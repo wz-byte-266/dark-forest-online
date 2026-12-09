@@ -561,8 +561,13 @@
   filter: drop-shadow(0 1px 3px #070817);
 }
 
-.df-game-board .df-player-seat.ring-2:not(.df-profile-droplet) {
-  --tw-ring-color: transparent;
+.df-game-board [data-current-turn="true"] {
+  outline: 2px solid #fbbf24;
+  outline-offset: -2px;
+}
+
+.df-game-board .df-self-seat[data-current-turn="true"] {
+  outline-offset: 0;
 }
 
 [data-theme="theme_shattered_night"] .df-star-ring {

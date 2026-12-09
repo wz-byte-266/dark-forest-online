@@ -1,0 +1,371 @@
+import { randomInt, randomUUID } from 'node:crypto';
+import { adjustPlayerPoints, getPointsBalance } from './statsService.js';
+import { loadPartyWords, savePartyWords } from './partyWordStore.js';
+
+const MODES = ['draw', 'say'];
+const DEFAULT_GROUPS = [
+  { name: '动物与自然', words: ['向日葵', '企鹅', '大熊猫', '长颈鹿', '蜘蛛网', '仙人掌', '蒲公英', '瀑布', '章鱼', '雪人'] },
+  { name: '交通与游乐', words: ['摩天轮', '自行车', '热气球', '消防车', '斑马线', '过山车', '潜水艇', '降落伞', '游乐园'] },
+  { name: '日常用品', words: ['电风扇', '手电筒', '望远镜', '洗衣机', '保温杯', '日历', '弹簧', '吸尘器', '指南针'] },
+  { name: '游戏与生活', words: ['机器人', '冰淇淋', '棉花糖', '乒乓球', '滑板', '稻草人', '万花筒', '不倒翁', '跳绳', '纸飞机', '鸡蛋', '七巧板'] },
+];
+const COLORS = ['#172033', '#dc2626', '#ea580c', '#16a34a', '#2563eb', '#9333ea'];
+const ROUND_MS = 60_000;
+const RESULTS_MS = 3_000;
+const LIMIT = 15;
+const MAX_SEGMENTS = 12_000;
+const MAX_CUSTOM_WORDS = 500;
+const MAX_GROUPS = 30;
+
+function groupWords(game) {
+  const groups = new Map(DEFAULT_GROUPS.map(({ name, words }) => [name, new Set(words)]));
+  for (const { name, words } of game.customGroups) {
+    if (!groups.has(name)) groups.set(name, new Set());
+    for (const word of words) groups.get(name).add(word);
+  }
+  return groups;
+}
+
+function wordBank(games) {
+  return Object.fromEntries(MODES.map((mode) => {
+    const custom = new Map(games[mode].customGroups.map(({ name, words }) => [name, words]));
+    const builtIn = new Map(DEFAULT_GROUPS.map(({ name, words }) => [name, words]));
+    return [mode, [...groupWords(games[mode]).keys()].map((name) => ({
+      name,
+      builtInWords: builtIn.get(name) ?? [],
+      customWords: custom.get(name) ?? [],
+    }))];
+  }));
+}
+
+function canStart(game) {
+  const round = game.round;
+  return !round || (round.finished && !round.settling && !round.nextRoundAt && game.words.length === 0);
+}
+
+function canEnd(game) {
+  return game.round && !game.endedByHost && (!game.round.finished || game.words.length > 0);
+}
+
+export function createPartyGames(io, findClient) {
+  function games(room) {
+    if (!room.partyGames) {
+      const customGroups = loadPartyWords(room.roomId);
+      room.partyGames = Object.fromEntries(MODES.map((mode) => [
+        mode, { mode, ids: new Set(), words: [], customGroups: customGroups[mode], round: null },
+      ]));
+    }
+    return room.partyGames;
+  }
+
+  function members(room, game) {
+    return [...game.ids].map((id) => [room.host, ...room.players, ...room.spectators]
+      .find((person) => person?.id === id)).filter(Boolean);
+  }
+
+  function occupiesSeat(person, round) {
+    return person.connected || (round && !round.finished && round.roster.includes(person.id));
+  }
+
+  function send(room, person) {
+    const all = games(room);
+    const game = Object.values(all).find((entry) => entry.ids.has(person.id));
+    const round = game?.round;
+    io.to(person.socketId).emit('party_state', {
+      roomId: room.roomId,
+      mode: game?.mode ?? null,
+      counts: Object.fromEntries(Object.values(all).map((entry) => [
+        entry.mode, members(room, entry).filter((member) => occupiesSeat(member, entry.round)).length,
+      ])),
+      members: game ? members(room, game).filter((member) => occupiesSeat(member, round))
+        .map(({ id, nickname, connected }) => ({ id, nickname, connected })) : [],
+      balance: getPointsBalance(person.nickname),
+      canStart: game ? canStart(game) : false,
+      canEnd: Boolean(game && canEnd(game) && person === room.host),
+      endedByHost: Boolean(game?.endedByHost),
+      remainingWords: game?.words.length ?? 0,
+      round: round ? {
+        id: round.id,
+        presenterId: round.presenterId,
+        presenterName: round.presenterName,
+        guessers: round.roster.filter((id) => id !== round.presenterId),
+        deadline: round.deadline,
+        remainingMs: Math.max(0, round.deadline - Date.now()),
+        finished: round.finished,
+        answer: round.finished || person.id === round.presenterId ? round.answer : null,
+        guesses: round.guesses,
+        clues: round.clues,
+        winners: round.winners,
+        presenterPoints: round.presenterPoints,
+        settling: round.settling,
+        nextRoundAt: round.nextRoundAt,
+      } : null,
+      ...(person === room.host ? {
+        wordGroups: Object.fromEntries(MODES.map((mode) => [
+          mode, Array.from(groupWords(all[mode]), ([name, words]) => ({ name, count: words.size })),
+        ])),
+      } : {}),
+    });
+  }
+
+  function publish(room) {
+    for (const game of Object.values(games(room))) {
+      if (game.words.length && game.round?.finished && !game.round.settling && !game.round.nextRoundAt) {
+        startRound(room, game);
+      }
+    }
+    for (const person of [room.host, ...room.players, ...room.spectators]) {
+      if (person?.connected && person.socketId) send(room, person);
+    }
+  }
+
+  function board(room, game, event, data) {
+    for (const person of members(room, game)) {
+      if (person.connected) io.to(person.socketId).emit(event, data);
+    }
+  }
+
+  function finish(room, game, round) {
+    if (round.finished) return;
+    round.finished = true;
+    clearTimeout(round.timer);
+    for (const member of members(room, game)) {
+      if (!member.connected) game.ids.delete(member.id);
+    }
+    const correct = round.winners.length;
+    round.presenterPoints = correct === round.roster.length - 1 ? 0 : correct * 2;
+    function settle() {
+      if (round.presenterPoints) {
+        const presenter = [room.host, ...room.players, ...room.spectators]
+          .find((person) => person?.id === round.presenterId);
+        const result = adjustPlayerPoints(presenter?.nickname ?? round.presenterName,
+          round.presenterPoints, { earned: true });
+        if (result.error) {
+          round.settling = true;
+          setTimeout(settle, 5000).unref();
+          publish(room);
+          return;
+        }
+      }
+      round.settling = false;
+      if (!game.endedByHost) {
+        round.nextRoundAt = Date.now() + RESULTS_MS;
+        round.nextRoundTimer = setTimeout(() => {
+          round.nextRoundAt = null;
+          publish(room);
+        }, RESULTS_MS).unref();
+      }
+      publish(room);
+    }
+    settle();
+  }
+
+  function startRound(room, game, firstPresenter) {
+    const previous = game.round;
+    const online = members(room, game).filter((member) => member.connected);
+    if (online.length < 2) return;
+    const previousIndex = online.findIndex((member) => member.id === previous?.presenterId);
+    const presenter = firstPresenter ?? online[(previousIndex + 1) % online.length];
+    const answer = game.words.splice(randomInt(game.words.length), 1)[0];
+    const round = {
+      id: randomUUID(),
+      presenterId: presenter.id,
+      presenterName: presenter.nickname,
+      roster: online.map((member) => member.id),
+      answer,
+      deadline: Date.now() + ROUND_MS,
+      finished: false,
+      settling: false,
+      presenterPoints: null,
+      clues: [],
+      guesses: [],
+      winners: [],
+      strokes: [],
+      segmentCount: 0,
+    };
+    game.round = round;
+    round.timer = setTimeout(() => finish(room, game, round), ROUND_MS).unref();
+  }
+
+  function register(socket) {
+    const handle = (action, { needsGame = true, live = false, broadcast = true } = {}) =>
+      (payload, reply) => {
+        const cb = typeof reply === 'function' ? reply : () => {};
+        const context = findClient(socket);
+        if (!context) return cb({ error: '请先加入房间' });
+        const { room, person } = context;
+        const all = games(room);
+        const game = Object.values(all).find((entry) => entry.ids.has(person.id));
+        if (needsGame && !game) return cb({ error: '请先选择小游戏' });
+        const round = game?.round;
+        if (live && (!round || round.id !== payload?.roundId || round.finished || Date.now() >= round.deadline)) {
+          return cb({ error: '当前轮次已结束' });
+        }
+        const result = action(room, game, person, payload ?? {});
+        if (typeof result === 'string') return cb({ error: result });
+        if (broadcast) publish(room);
+        cb({ ok: true, ...result });
+      };
+
+    socket.on('party_select', handle((room, current, person, { mode }) => {
+      if (mode !== null && !MODES.includes(mode)) return '未知游戏';
+      const next = mode === null ? null : games(room)[mode];
+      if (current === next) return;
+      if (next && members(room, next).filter((member) => occupiesSeat(member, next.round)).length >= LIMIT) {
+        return '该游戏已满 15 人';
+      }
+      current?.ids.delete(person.id);
+      next?.ids.add(person.id);
+    }, { needsGame: false }));
+    socket.on('party_start', handle((room, game, person, { groups }) => {
+      if (person !== room.host) return '仅主持人可开始游戏';
+      if (!canStart(game)) return '当前游戏还在进行中';
+      if (members(room, game).filter((member) => member.connected).length < 2) return '至少需要 2 人进入游戏';
+      if (!Array.isArray(groups) || !groups.length || groups.length > MAX_GROUPS) return '请选择至少一组题目';
+      const available = groupWords(game);
+      const words = new Set();
+      for (const name of new Set(groups)) {
+        const group = available.get(name);
+        if (!group) return '所选题组不存在';
+        for (const word of group) words.add(word);
+      }
+      if (!words.size) return '所选题组没有可用的题目';
+      game.endedByHost = false;
+      game.words = [...words];
+      startRound(room, game, person);
+    }));
+    socket.on('party_end', handle((room, game, person) => {
+      if (person !== room.host) return '仅主持人可结束游戏';
+      if (!canEnd(game)) return '当前没有进行中的游戏';
+      game.endedByHost = true;
+      game.words = [];
+      const round = game.round;
+      clearTimeout(round.nextRoundTimer);
+      round.nextRoundAt = null;
+      if (round.finished) publish(room);
+      else finish(room, game, round);
+    }, { broadcast: false }));
+    socket.on('party_get_word_bank', handle((room, _game, person) => {
+      if (person !== room.host) return '仅主持人可管理题库';
+      return { groups: wordBank(games(room)) };
+    }, { needsGame: false, broadcast: false }));
+
+    socket.on('party_update_word_group', handle((room, _game, person, { mode, originalName, name, text, remove, previousWords }) => {
+      if (person !== room.host) return '仅主持人可管理题库';
+      if (!MODES.includes(mode)) return '请选择小游戏';
+      const all = games(room);
+      const game = all[mode];
+      const groups = groupWords(game);
+      const current = game.customGroups.find((item) => item.name === originalName);
+      const builtIn = DEFAULT_GROUPS.find((item) => item.name === originalName);
+      if (originalName !== null && !current && !builtIn) return '该题组已变更，请重新打开题库';
+      if (originalName !== null && JSON.stringify(previousWords) !== JSON.stringify(current?.words ?? [])) {
+        return '该题组已变更，请重新打开题库';
+      }
+      let customGroups = game.customGroups.filter((item) => item.name !== originalName);
+      if (remove === true) {
+        if (!current) return '没有可以删除的自定义题目';
+      } else {
+        name = typeof name === 'string' ? name.trim() : '';
+        if (!name || [...name].length > 24 || /[\r\n]/.test(name)) return '请输入 1–24 个字的题组名称';
+        if (builtIn && name !== originalName) return '内置题组名称不可更改';
+        if (name !== originalName && groups.has(name)) return '此题组名称已存在';
+        if (typeof text !== 'string' || text.length > MAX_CUSTOM_WORDS * 65) return '题目输入过长';
+        const builtInWords = new Set(builtIn?.words ?? []);
+        const words = [...new Set(text.split(/[\r\n]+/).map((word) => word.trim()).filter(Boolean))]
+          .filter((word) => !builtInWords.has(word));
+        if (!words.length) return '请输入至少一道自定义题目';
+        if (words.some((word) => [...word].length > 32)) return '每道题最多 32 个字';
+        customGroups.push({ name, words });
+      }
+      const groupCount = new Set([...DEFAULT_GROUPS, ...customGroups].map((item) => item.name)).size;
+      if (groupCount > MAX_GROUPS) return '每个游戏最多可有 30 组题目';
+      if (customGroups.reduce((count, item) => count + item.words.length, 0) > MAX_CUSTOM_WORDS) {
+        return '每个游戏最多可添加 500 道自定义题';
+      }
+      const updated = Object.fromEntries(MODES.map((id) => [id, id === mode ? customGroups : all[id].customGroups]));
+      if (!savePartyWords(room.roomId, updated)) return '保存题库失败，请重试';
+      game.customGroups = customGroups;
+      return { groups: wordBank(all) };
+    }, { needsGame: false }));
+    socket.on('party_refresh', handle((room, _game, person) => send(room, person),
+      { needsGame: false, broadcast: false }));
+    socket.on('party_board', handle((_room, game, _person, { roundId }) => {
+      if (game.mode !== 'draw' || game.round?.id !== roundId) return;
+      socket.emit('party_board_reset', { roundId, strokes: game.round.strokes });
+    }, { broadcast: false }));
+    socket.on('party_message', handle((room, game, person, { text }) => {
+      const round = game.round;
+      if (!round.roster.includes(person.id)) return '请等待下一轮';
+      if (typeof text === 'string' && text.length > 300) return '发言最多 300 个字符';
+      const clean = typeof text === 'string' ? text.trim() : '';
+      if (!clean) return '请输入内容';
+      const masked = clean.replaceAll(round.answer, '*'.repeat([...round.answer].length));
+      const message = { id: randomUUID(), nickname: person.nickname, text: masked };
+      if (person.id === round.presenterId) {
+        if (game.mode !== 'say') return '本轮请用画板出题';
+        if (round.clues.length >= 100) return '本轮提示已达上限';
+        round.clues.push(message);
+        publish(room);
+        return;
+      }
+      if (clean === round.answer && !round.winners.some((winner) => winner.id === person.id)) {
+        const points = [10, 8, 6, 4, 2][round.winners.length] ?? 1;
+        const result = adjustPlayerPoints(person.nickname, points, { earned: true });
+        if (result.error) return result.error;
+        round.winners.push({ id: person.id, nickname: person.nickname, points });
+        message.points = points;
+      }
+      round.guesses.push(message);
+      if (round.guesses.length > 150) round.guesses.shift();
+      if (round.winners.length === round.roster.length - 1) finish(room, game, round);
+      else publish(room);
+    }, { live: true, broadcast: false }));
+    socket.on('party_stroke', handle((room, game, person, { strokeId, color, from, to }) => {
+      const round = game.round;
+      if (game.mode !== 'draw' || round.presenterId !== person.id) return '仅画手可绘画';
+      const point = (value) => Array.isArray(value) && value.length === 2
+        && value.every((coordinate) => Number.isFinite(coordinate) && coordinate >= 0 && coordinate <= 1);
+      if (typeof strokeId !== 'string' || strokeId.length > 40 || !strokeId.length
+        || !(color === 'eraser' || COLORS.includes(color)) || !point(from) || !point(to)) return '画笔数据无效';
+      if (round.segmentCount >= MAX_SEGMENTS) return '画板已满，请撤回部分笔画';
+      let stroke = round.strokes.at(-1);
+      if (stroke?.id !== strokeId) {
+        stroke = { id: strokeId, color, segments: [] };
+        round.strokes.push(stroke);
+      }
+      stroke.segments.push([from, to]);
+      round.segmentCount += 1;
+      board(room, game, 'party_board_segment', { roundId: round.id, color: stroke.color, from, to });
+    }, { live: true, broadcast: false }));
+    socket.on('party_undo', handle((room, game, person) => {
+      const round = game.round;
+      if (game.mode !== 'draw' || round.presenterId !== person.id) return '仅画手可撤回';
+      const removed = round.strokes.pop();
+      if (!removed) return;
+      round.segmentCount -= removed.segments.length;
+      board(room, game, 'party_board_reset', { roundId: round.id, strokes: round.strokes });
+    }, { live: true, broadcast: false }));
+  }
+
+  function disconnect(room, person) {
+    if (person) {
+      for (const game of Object.values(games(room))) {
+        if (!occupiesSeat(person, game.round)) game.ids.delete(person.id);
+      }
+    }
+    publish(room);
+  }
+
+  function syncBoard(room, person) {
+    const game = games(room).draw;
+    if (game.ids.has(person.id) && game.round) {
+      io.to(person.socketId).emit('party_board_reset', {
+        roundId: game.round.id,
+        strokes: game.round.strokes,
+      });
+    }
+  }
+
+  return { register, publish, disconnect, syncBoard };
+}

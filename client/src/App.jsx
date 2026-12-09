@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Eye, Sparkles, BookOpen, WifiOff, Trophy } from 'lucide-react';
+import { ArrowLeft, Eye, Sparkles, BookOpen, WifiOff, Trophy } from 'lucide-react';
 import {
   socket,
   getSessionId,
@@ -17,6 +17,7 @@ import ChatDrawer from './components/ChatDrawer';
 import DanmakuLayer from './components/DanmakuLayer';
 import MusicPlayer from './components/MusicPlayer';
 import StatsModal from './components/StatsModal';
+import PartyGames from './components/PartyGames';
 import videoWallpaper from './assets/theme-backgrounds/video-test.mp4';
 import videoWallpaperPoster from './assets/theme-backgrounds/video-test.jpg';
 import portraitWallpaper from './assets/theme-backgrounds/video-test-portrait.mp4';
@@ -77,6 +78,8 @@ function VideoWallpaper() {
 
 export default function App() {
   const [gameState, setGameState] = useState(null);
+  const [party, setParty] = useState(null);
+  const [showClassic, setShowClassic] = useState(false);
   const [chatMessages, setChatMessages] = useState([]);
   const [isConnected, setIsConnected] = useState(socket.connected);
   const [joinError, setJoinError] = useState('');
@@ -267,7 +270,7 @@ export default function App() {
         clearJoinedCreds();
         setJoinError(res?.reason || '入房申请被拒绝');
       } else if (res?.forcedSpectator) {
-        showToast('对局已开始或已满员，已自动以观众身份进入');
+        showToast('三体对局已开始或满员，仍可加入猜词游戏');
       }
     };
     const onConnect = () => {
@@ -298,6 +301,7 @@ export default function App() {
     };
 
     socket.on('state_update', onState);
+    socket.on('party_state', setParty);
     socket.on('chat_history', onChatHistory);
     socket.on('chat_append', onChatAppend);
     socket.on('approval_result', onApprovalResult);
@@ -312,6 +316,7 @@ export default function App() {
 
     return () => {
       socket.off('state_update', onState);
+      socket.off('party_state', setParty);
       socket.off('chat_history', onChatHistory);
       socket.off('chat_append', onChatAppend);
       socket.off('approval_result', onApprovalResult);
@@ -345,7 +350,7 @@ export default function App() {
             if (res?.pendingApproval) {
               setPendingApproval(true);
             } else if (res?.forcedSpectator) {
-              showToast('对局已开始或已满员，已自动以观众身份进入');
+              showToast('三体对局已开始或满员，仍可加入猜词游戏');
             }
           }
           resolve(res);
@@ -392,6 +397,95 @@ export default function App() {
   const isHost = gameState.self.role === 'host';
   const isPlayer = gameState.self.role === 'player';
   const isSpectator = gameState.self.role === 'spectator';
+  const roomParty = party?.roomId === gameState.roomId ? party : null;
+  const inClassic = showClassic && !roomParty?.mode;
+  const settingsModal = showBlurSettings && (
+    <BlurSettings
+      party={!inClassic}
+      values={blurValues}
+      onChange={(id, value) => setBlurSettings((previous) => ({ ...previous, [id]: value }))}
+      onReset={() => setBlurSettings({})}
+      onClose={() => setShowBlurSettings(false)}
+    />
+  );
+  const statsModal = (
+    <StatsModal
+      open={showStats}
+      onClose={() => {
+        setShowStats(false);
+        if (!inClassic && socket.connected) socket.emit('party_refresh', {});
+      }}
+      currentNickname={gameState.self.nickname}
+      initialTab={statsInitialTab}
+      isHost={isHost}
+      equippedCosmetics={equippedCosmetics}
+      qianPortrait={qianPortrait}
+      onQianPortraitChange={setQianPortrait}
+      onPreviewCosmetics={setPreviewCosmetics}
+      onCosmeticsChanged={handleCosmeticsChanged}
+    />
+  );
+  const toastView = toast && (
+    <div role="status" className="fixed top-14 left-1/2 -translate-x-1/2 z-50 rounded-xl border border-rose-400/50 bg-slate-900/95 px-4 py-2 text-xs font-semibold text-rose-200 shadow-xl">
+      {toast}
+    </div>
+  );
+
+  const renderRoom = (view) => (
+    <>
+      {wallpaper}
+      {view}
+      <MusicPlayer
+        key={gameState.roomId}
+        music={gameState.music}
+        selfId={gameState.self.id}
+        isHost={isHost}
+        onEmit={emitAction}
+        onToast={showToast}
+      />
+    </>
+  );
+
+  if (!inClassic) {
+    const send = (event, payload, onSuccess, onError = showToast) => {
+      if (!socket.connected) return onError('正在重连，请稍后再试');
+      socket.timeout(5000).emit(event, payload, (error, result) => {
+        if (error || result?.error) return onError(result?.error || '操作超时，请重试');
+        onSuccess?.(result);
+      });
+    };
+    return renderRoom(
+      <>
+        <PartyGames
+          party={roomParty}
+          self={gameState.self}
+          roomId={gameState.roomId}
+          blur={blurValues}
+          connected={isConnected}
+          send={send}
+          select={(mode) => {
+            if (mode === 'classic') {
+              setShowClassic(true);
+            } else {
+              setShowClassic(false);
+              send('party_select', { mode });
+            }
+          }}
+          onSettings={() => setShowBlurSettings(true)}
+          onShop={() => openStatsModal('shop')}
+          approval={isHost ? {
+            requests: gameState.pendingRequests ?? [],
+            enabled: gameState.requireApproval,
+            toggle: () => emitAction('gm_toggle_approval'),
+            respond: (requestId, approve) => emitAction('gm_handle_approval', { requestId, approve }),
+          } : null}
+        />
+        {settingsModal}
+        {statsModal}
+        {toastView}
+      </>
+    );
+  }
 
   const selfPlayer = isPlayer
     ? gameState.players.find((p) => p.id === gameState.self.id)
@@ -455,7 +549,7 @@ export default function App() {
     <PlayerSeatCard
       key={p.id}
       player={p}
-      isCurrentTurn={gameState.currentPlayerId === p.id}
+      isCurrentTurn={gameState.status === 'playing' && gameState.currentPlayerId === p.id && p.alive}
       isHost={isHost}
       onGmAdjustEnergy={(pid, delta) => emitAction('gm_adjust_energy', { playerId: pid, delta })}
       onGmForceDraw={(pid) => emitAction('gm_force_draw', { playerId: pid, count: 1 })}
@@ -466,7 +560,7 @@ export default function App() {
     />
   );
 
-  return (
+  return renderRoom(
     <div
       className="df-app-bg df-game-board relative flex h-[100dvh] w-screen flex-col justify-between p-1.5 md:p-2 gap-1 md:gap-1.5 overflow-hidden"
       data-map-clear={blurValues.map === 0}
@@ -481,15 +575,16 @@ export default function App() {
         '--df-chat-blur': `${blurValues.chat}px`,
       }}
     >
-      {wallpaper}
-      {showBlurSettings && (
-        <BlurSettings
-          values={blurValues}
-          onChange={(id, value) => setBlurSettings((previous) => ({ ...previous, [id]: value }))}
-          onReset={() => setBlurSettings({})}
-          onClose={() => setShowBlurSettings(false)}
-        />
-      )}
+      {settingsModal}
+      <nav aria-label="返回聚会大厅" className="relative z-[45] shrink-0 self-start">
+        <button
+          type="button"
+          className="df-game-header flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-cyan-100 hover:text-white cursor-pointer"
+          onClick={() => setShowClassic(false)}
+        >
+          <ArrowLeft className="h-3.5 w-3.5" /> 返回大厅
+        </button>
+      </nav>
       {/* 移动端竖屏顶部：状态栏 + 全部其他玩家横向滑动条 */}
       <div className="flex md:hidden flex-col gap-1 shrink-0">
         <div className="df-game-header flex items-center justify-between gap-2 px-2.5 py-1 text-[11px]">
@@ -694,15 +789,6 @@ export default function App() {
         onToggleDanmaku={toggleDanmaku}
       />
 
-      {/* 可移动圆形公共音乐播放器悬浮球 */}
-      <MusicPlayer
-        music={gameState.music}
-        selfId={gameState.self?.id}
-        isHost={isHost}
-        onEmit={emitAction}
-        onToast={showToast}
-      />
-
       {/* 断线重连提示 */}
       {!isConnected && (
         <div className="fixed top-2 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-950/95 px-3 py-1 text-xs font-semibold text-amber-200 shadow-lg">
@@ -712,11 +798,7 @@ export default function App() {
       )}
 
       {/* Toast 提示 */}
-      {toast && (
-        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 rounded-xl border border-rose-400/50 bg-slate-900/95 px-4 py-2 text-xs font-semibold text-rose-200 shadow-xl">
-          {toast}
-        </div>
-      )}
+      {toastView}
 
       {/* 交互弹窗 */}
       <BroadcastResponseModal
@@ -756,6 +838,15 @@ export default function App() {
         onClose={() => setShowHostConsole(false)}
         onSwitchRole={(targetId, targetRole) => emitAction('gm_switch_role', { targetId, targetRole })}
         onRenameUser={(targetId, newNickname) => emitAction('gm_rename_user', { targetId, newNickname })}
+        onAdjustPoints={(targetId, delta, onResult) => {
+          if (!socket.connected) {
+            onResult('连接已断开，请重连后再试');
+            return;
+          }
+          socket.timeout(5000).emit('gm_adjust_points', { targetId, delta }, (err, res) => {
+            onResult(err ? '未收到积分调整结果，请查看当前余额后再试' : res?.error);
+          });
+        }}
         onHandleApproval={(requestId, approve) => emitAction('gm_handle_approval', { requestId, approve })}
         onToggleApproval={() => emitAction('gm_toggle_approval')}
         onChangePassword={(newPassword) => {
@@ -773,18 +864,7 @@ export default function App() {
         onClose={() => setInspectedBuilding(null)}
       />
       <RulesModal open={showRules} onClose={() => setShowRules(false)} />
-      <StatsModal
-        open={showStats}
-        onClose={() => setShowStats(false)}
-        currentNickname={gameState?.self?.nickname || ''}
-        initialTab={statsInitialTab}
-        isHost={isHost}
-        equippedCosmetics={equippedCosmetics}
-        qianPortrait={qianPortrait}
-        onQianPortraitChange={setQianPortrait}
-        onPreviewCosmetics={setPreviewCosmetics}
-        onCosmeticsChanged={handleCosmeticsChanged}
-      />
+      {statsModal}
       <GameOverModal
         gameState={gameState}
         isHost={isHost}
