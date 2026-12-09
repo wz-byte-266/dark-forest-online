@@ -1,8 +1,10 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { adjustPlayerPoints, getPointsBalance } from './statsService.js';
 import { loadPartyWords, savePartyWords } from './partyWordStore.js';
+import { addBombMessage, bombView, endBomb, playBomb, startBomb } from './numberBomb.js';
 
 const MODES = ['draw', 'say'];
+const BOMB = 'bomb';
 const DEFAULT_GROUPS = [
   { name: '动物与自然', words: ['向日葵', '企鹅', '大熊猫', '长颈鹿', '蜘蛛网', '仙人掌', '蒲公英', '瀑布', '章鱼', '雪人'] },
   { name: '交通与游乐', words: ['摩天轮', '自行车', '热气球', '消防车', '斑马线', '过山车', '潜水艇', '降落伞', '游乐园'] },
@@ -39,11 +41,13 @@ function wordBank(games) {
 }
 
 function canStart(game) {
+  if (game.mode === BOMB) return !game.bomb || Boolean(game.bomb.results);
   const round = game.round;
   return !round || (round.finished && !round.settling && !round.nextRoundAt && game.words.length === 0);
 }
 
 function canEnd(game) {
+  if (game.mode === BOMB) return !canStart(game);
   return game.round && !game.endedByHost && (!game.round.finished || game.words.length > 0);
 }
 
@@ -54,6 +58,7 @@ export function createPartyGames(io, findClient) {
       room.partyGames = Object.fromEntries(MODES.map((mode) => [
         mode, { mode, ids: new Set(), words: [], customGroups: customGroups[mode], round: null, messages: [] },
       ]));
+      room.partyGames[BOMB] = { mode: BOMB, ids: new Set(), words: [], round: null, bomb: null, messages: [] };
     }
     return room.partyGames;
   }
@@ -63,8 +68,14 @@ export function createPartyGames(io, findClient) {
       .find((person) => person?.id === id)).filter(Boolean);
   }
 
-  function occupiesSeat(person, round) {
-    return person.connected || (round && !round.finished && round.roster.includes(person.id));
+  function occupiesSeat(person, game) {
+    const { bomb, round } = game;
+    return person.connected || (round && !round.finished && round.roster.includes(person.id))
+      || (bomb && !bomb.results && bomb.players.some(({ id }) => id === person.id));
+  }
+
+  function onlineMembers(room, game) {
+    return members(room, game).filter((member) => member.connected);
   }
 
   function send(room, person) {
@@ -75,16 +86,19 @@ export function createPartyGames(io, findClient) {
       roomId: room.roomId,
       mode: game?.mode ?? null,
       counts: Object.fromEntries(Object.values(all).map((entry) => [
-        entry.mode, members(room, entry).filter((member) => occupiesSeat(member, entry.round)).length,
+        entry.mode, members(room, entry).filter((member) => occupiesSeat(member, entry)).length,
       ])),
-      members: game ? members(room, game).filter((member) => occupiesSeat(member, round))
+      members: game ? members(room, game).filter((member) => occupiesSeat(member, game))
         .map(({ id, nickname, connected }) => ({ id, nickname, connected })) : [],
       balance: getPointsBalance(person.nickname),
       canStart: game ? canStart(game) : false,
       canEnd: Boolean(game && canEnd(game) && person === room.host),
       endedByHost: Boolean(game?.endedByHost),
       remainingWords: game?.words.length ?? 0,
-      wordMessages: game?.messages ?? [],
+      bomb: game?.mode === BOMB
+        ? bombView(game.bomb, person.id, new Set(onlineMembers(room, game).map(({ id }) => id))) : null,
+      ...(game?.mode === BOMB ? { bombMessages: game.messages } : {}),
+      ...(game && game.mode !== BOMB ? { wordMessages: game.messages } : {}),
       round: round ? {
         id: round.id,
         presenterId: round.presenterId,
@@ -110,6 +124,14 @@ export function createPartyGames(io, findClient) {
 
   function publish(room) {
     for (const game of Object.values(games(room))) {
+      if (game.mode === BOMB) {
+        if (game.bomb?.results) {
+          for (const member of members(room, game)) {
+            if (!member.connected) game.ids.delete(member.id);
+          }
+        }
+        continue;
+      }
       if (game.words.length && game.round?.finished && !game.round.settling && !game.round.nextRoundAt) {
         startRound(room, game);
       }
@@ -207,19 +229,29 @@ export function createPartyGames(io, findClient) {
       };
 
     socket.on('party_select', handle((room, current, person, { mode }) => {
-      if (mode !== null && !MODES.includes(mode)) return '未知游戏';
+      if (mode !== null && mode !== BOMB && !MODES.includes(mode)) return '未知游戏';
       const next = mode === null ? null : games(room)[mode];
       if (current === next) return;
-      if (next && members(room, next).filter((member) => occupiesSeat(member, next.round)).length >= LIMIT) {
+      if (current?.mode === BOMB && !canStart(current) && current.bomb.players.some(({ id }) => id === person.id)) {
+        return '请等待数字炸弹大局结束后再切换游戏';
+      }
+      if (next && members(room, next).filter((member) => occupiesSeat(member, next)).length >= LIMIT) {
         return '该游戏已满 15 人';
       }
       current?.ids.delete(person.id);
       next?.ids.add(person.id);
     }, { needsGame: false }));
-    socket.on('party_start', handle((room, game, person, { groups }) => {
+    socket.on('party_start', handle((room, game, person, { groups, variant }) => {
       if (person !== room.host) return '仅主持人可开始游戏';
       if (!canStart(game)) return '当前游戏还在进行中';
-      if (members(room, game).filter((member) => member.connected).length < 2) return '至少需要 2 人进入游戏';
+      const online = onlineMembers(room, game);
+      if (online.length < 2) return '至少需要 2 人进入游戏';
+      if (game.mode === BOMB) {
+        const error = startBomb(game, online, person.id, variant);
+        if (error) return error;
+        game.endedByHost = false;
+        return;
+      }
       if (!Array.isArray(groups) || !groups.length || groups.length > MAX_GROUPS) return '请选择至少一组题目';
       const available = groupWords(game);
       const words = new Set();
@@ -236,6 +268,13 @@ export function createPartyGames(io, findClient) {
     socket.on('party_end', handle((room, game, person) => {
       if (person !== room.host) return '仅主持人可结束游戏';
       if (!canEnd(game)) return '当前没有进行中的游戏';
+      if (game.mode === BOMB) {
+        const error = endBomb(game.bomb);
+        if (error) return error;
+        game.endedByHost = true;
+        publish(room);
+        return;
+      }
       game.endedByHost = true;
       game.words = [];
       const round = game.round;
@@ -244,6 +283,18 @@ export function createPartyGames(io, findClient) {
       if (round.finished) publish(room);
       else finish(room, game, round);
     }, { broadcast: false }));
+    for (const action of ['set', 'pay', 'launch', 'guess']) {
+      socket.on(`party_bomb_${action}`, handle((room, game, person, payload) => {
+        if (game.mode !== BOMB || !game.bomb) return '请先开始数字炸弹';
+        return playBomb(game, person, new Set(onlineMembers(room, game).map(({ id }) => id)), action, payload);
+      }));
+    }
+    socket.on('party_bomb_chat', handle((_room, game, person, { text }) => {
+      if (game.mode !== BOMB) return '请先进入数字炸弹';
+      if (typeof text !== 'string' || !text.trim()) return '请输入聊天内容';
+      if (text.length > 300) return '发言最多 300 个字符';
+      addBombMessage(game, { kind: 'chat', nickname: person.nickname, text: text.trim() });
+    }));
     socket.on('party_get_word_bank', handle((room, _game, person) => {
       if (person !== room.host) return '仅主持人可管理题库';
       return { groups: wordBank(games(room)) };
@@ -358,7 +409,7 @@ export function createPartyGames(io, findClient) {
   function disconnect(room, person) {
     if (person) {
       for (const game of Object.values(games(room))) {
-        if (!occupiesSeat(person, game.round)) game.ids.delete(person.id);
+        if (!occupiesSeat(person, game)) game.ids.delete(person.id);
       }
     }
     publish(room);

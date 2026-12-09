@@ -110,8 +110,8 @@
 .party-approval-request strong { flex: 1; overflow-wrap: anywhere; font-size: .8rem; }
 .party-lobby {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-content: center;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: safe center;
   gap: clamp(.5rem, 2vw, 1.4rem);
   width: min(100%, 60rem);
   flex: 1;
@@ -204,6 +204,15 @@
 }
 .party-form input::placeholder { color: var(--party-muted); }
 .party-form button { flex: none; }
+.bomb-stage { overflow: auto; overflow-wrap: anywhere; }
+.bomb-range { color: var(--party-accent); font-size: clamp(1.8rem, 5vw, 3rem); font-weight: 750; }
+.bomb-form { flex-wrap: wrap; align-items: flex-end; }
+.bomb-form label { display: grid; gap: .25rem; min-width: 0; max-width: 10rem; font-size: .85rem; }
+.bomb-form .bomb-slider { flex: 1 1 100%; max-width: 100%; }
+.bomb-slider input[type="range"] { width: 100%; padding: 0; accent-color: var(--party-accent); }
+.bomb-results { width: 100%; text-align: left; font-size: .85rem; }
+.bomb-results :is(th, td) { padding: .35rem; border-bottom: 1px solid var(--party-border); }
+.bomb-results td:first-child { overflow-wrap: anywhere; }
 .party-word-bank {
   width: min(24rem, calc(100% - 2rem));
   max-height: 90dvh;

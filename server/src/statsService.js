@@ -373,6 +373,7 @@ function createInitialData() {
       manual: 0,
     },
     players: {},
+    bombDeposits: {},
     recentMatches: [],
   };
 }
@@ -389,6 +390,7 @@ function ensureStoreShape(raw) {
       ...(raw.endings && typeof raw.endings === 'object' ? raw.endings : {}),
     },
     players: raw.players && typeof raw.players === 'object' ? raw.players : {},
+    bombDeposits: raw.bombDeposits ?? {},
     recentMatches: Array.isArray(raw.recentMatches) ? raw.recentMatches.slice(0, 30) : [],
   };
 }
@@ -425,10 +427,11 @@ function saveStore(nextStore = store) {
   }
 }
 
-function persistShopRecord(record) {
+function persistShopRecord(record, bombDeposits = store.bombDeposits) {
   const nextStore = {
     ...store,
     players: { ...store.players, [record.key]: record },
+    bombDeposits,
   };
   if (!saveStore(nextStore)) return false;
   store = nextStore;
@@ -508,7 +511,7 @@ export function getPointsBalance(nickname) {
   return Object.hasOwn(store.players, key) ? store.players[key].points || 0 : 0;
 }
 
-export function adjustPlayerPoints(nickname, delta, { earned = false } = {}) {
+export function adjustPlayerPoints(nickname, delta, { earned = false, bombId } = {}) {
   if (!Number.isSafeInteger(delta) || delta === 0) {
     return { error: '调整积分必须为非零整数' };
   }
@@ -527,8 +530,47 @@ export function adjustPlayerPoints(nickname, delta, { earned = false } = {}) {
     points,
     totalPointsEarned: (record.totalPointsEarned ?? (record.points || 0)) + (earned ? delta : 0),
   };
-  if (!persistShopRecord(updated)) return { error: '保存积分失败，请重试' };
+  const bombDeposits = bombId ? {
+    ...store.bombDeposits,
+    [bombId]: [...(store.bombDeposits[bombId] ?? []), { nickname, points: -delta }],
+  } : store.bombDeposits;
+  if (!persistShopRecord(updated, bombDeposits)) return { error: '保存积分失败，请重试' };
   return { ok: true };
+}
+
+export function awardGamePoints(awards, { earned = true, bombId } = {}) {
+  if (!awards.length && !bombId) return true;
+  const players = { ...store.players };
+  for (const { nickname, points } of awards) {
+    const key = nickname.trim().toLowerCase();
+    const record = Object.hasOwn(players, key)
+      ? players[key]
+      : createPlayerRecord(nickname, key);
+    const balance = (record.points || 0) + points;
+    const total = (record.totalPointsEarned ?? (record.points || 0)) + (earned ? points : 0);
+    if (!Number.isSafeInteger(balance) || !Number.isSafeInteger(total)) return false;
+    Object.defineProperty(players, key, {
+      value: { ...record, points: balance, totalPointsEarned: total },
+      configurable: true,
+      enumerable: true,
+      writable: true,
+    });
+  }
+  const bombDeposits = { ...store.bombDeposits };
+  if (bombId) delete bombDeposits[bombId];
+  const nextStore = { ...store, players, bombDeposits };
+  if (!saveStore(nextStore)) return false;
+  store = nextStore;
+  return true;
+}
+
+export const awardRoulettePoints = awardGamePoints;
+
+// Active rounds live in memory. Refund any unsettled entry fees after a restart.
+for (const [bombId, deposits] of Object.entries(store.bombDeposits)) {
+  if (!awardGamePoints(deposits, { earned: false, bombId })) {
+    console.error('数字炸弹参与积分退款保存失败', bombId);
+  }
 }
 
 /**

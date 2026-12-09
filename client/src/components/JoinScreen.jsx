@@ -53,7 +53,7 @@ export default function JoinScreen({
           </div>
           <div>
             <h1 className="text-xl font-bold tracking-wide text-slate-100">精神病院の游戏室</h1>
-            <p className="text-xs text-slate-400">三体 · 黑暗森林 / 你画我猜 / 你说我猜</p>
+            <p className="text-xs text-slate-400">三体 · 黑暗森林 / 你画我猜 / 你说我猜 / 数字炸弹</p>
           </div>
         </div>
 

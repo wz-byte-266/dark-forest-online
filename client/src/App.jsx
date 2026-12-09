@@ -18,6 +18,7 @@ import DanmakuLayer from './components/DanmakuLayer';
 import MusicPlayer from './components/MusicPlayer';
 import StatsModal from './components/StatsModal';
 import PartyGames from './components/PartyGames';
+import Roulette from './roulette/App';
 import videoWallpaper from './assets/theme-backgrounds/video-test.mp4';
 import videoWallpaperPoster from './assets/theme-backgrounds/video-test.jpg';
 import portraitWallpaper from './assets/theme-backgrounds/video-test-portrait.mp4';
@@ -80,6 +81,7 @@ export default function App() {
   const [gameState, setGameState] = useState(null);
   const [party, setParty] = useState(null);
   const [showClassic, setShowClassic] = useState(false);
+  const [showRoulette, setShowRoulette] = useState(false);
   const [chatMessages, setChatMessages] = useState([]);
   const [isConnected, setIsConnected] = useState(socket.connected);
   const [joinError, setJoinError] = useState('');
@@ -446,6 +448,18 @@ export default function App() {
     </>
   );
 
+  if (showRoulette) {
+    return renderRoom(
+      <Roulette
+        key={`${gameState.roomId}:${gameState.self.id}`}
+        onBack={() => {
+          setShowRoulette(false);
+          if (socket.connected) socket.emit('party_refresh', {});
+        }}
+      />
+    );
+  }
+
   if (!inClassic) {
     const send = (event, payload, onSuccess, onError = showToast) => {
       if (!socket.connected) return onError('正在重连，请稍后再试');
@@ -464,7 +478,9 @@ export default function App() {
           connected={isConnected}
           send={send}
           select={(mode) => {
-            if (mode === 'classic') {
+            if (mode === 'roulette') {
+              setShowRoulette(true);
+            } else if (mode === 'classic') {
               setShowClassic(true);
             } else {
               setShowClassic(false);

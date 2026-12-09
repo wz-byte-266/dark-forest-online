@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, BookPlus, Brush, Eraser, Flag, MessageCircle, Settings2, ShoppingBag, Sparkles, Undo2 } from 'lucide-react';
+import { ArrowLeft, Bomb, BookPlus, Brush, Coins, Eraser, Flag, MessageCircle, Settings2, ShoppingBag, Sparkles, Undo2 } from 'lucide-react';
 import { socket } from '../socket';
+import NumberBomb from './NumberBomb';
+import { ChatForm, Messages } from './PartyMessages';
 import './PartyGames.css';
 
-const TITLES = { draw: '你画我猜', say: '你说我猜' };
+const TITLES = { draw: '你画我猜', say: '你说我猜', bomb: '数字炸弹' };
 const PALETTE = [
   ['深蓝', '#172033'], ['红', '#dc2626'], ['橙', '#ea580c'],
   ['绿', '#16a34a'], ['蓝', '#2563eb'], ['紫', '#9333ea'],
@@ -108,39 +110,6 @@ function DrawingBoard({ roundId, canDraw, send }) {
   );
 }
 
-function Messages({ entries, placeholder }) {
-  const list = useRef(null);
-  useEffect(() => {
-    list.current.scrollTop = list.current.scrollHeight;
-  }, [entries.at(-1)?.id]);
-  return (
-    <div className="party-messages" ref={list} role="log" aria-label={placeholder}>
-      {!entries.length && <p className="party-muted">{placeholder}</p>}
-      {entries.map(({ id, nickname, text, points }) => (
-        <p key={id}>
-          <strong>{nickname}</strong> <span>{text}</span>
-          {points && <b className="party-correct">猜中 · +{points}</b>}
-        </p>
-      ))}
-    </div>
-  );
-}
-
-function ChatForm({ placeholder, onSubmit, disabled }) {
-  const [text, setText] = useState('');
-  return (
-    <form className="party-form" onSubmit={(event) => {
-      event.preventDefault();
-      const guess = text.trim();
-      if (guess) onSubmit(guess, () => setText((current) => current === text ? '' : current));
-    }}>
-      <input aria-label={placeholder} placeholder={placeholder} maxLength={300} value={text}
-        disabled={disabled} onChange={(event) => setText(event.target.value)} />
-      <button type="submit" disabled={disabled || !text.trim()}>发送</button>
-    </form>
-  );
-}
-
 function ApprovalMenu({ approval }) {
   return (
     <details className="party-approval">
@@ -162,7 +131,7 @@ function ApprovalMenu({ approval }) {
 
 function WordBank({ initialMode, initialGroups, send, onClose }) {
   const dialog = useRef(null);
-  const [mode, setMode] = useState(initialMode ?? 'draw');
+  const [mode, setMode] = useState(Object.hasOwn(initialGroups, initialMode) ? initialMode : 'draw');
   const [groups, setGroups] = useState(initialGroups);
   const [originalName, setOriginalName] = useState(null);
   const [name, setName] = useState('');
@@ -211,7 +180,7 @@ function WordBank({ initialMode, initialGroups, send, onClose }) {
         <h2 id="party-word-bank-title">题库管理</h2>
         <label>游戏
           <select value={mode} disabled={saving} onChange={(event) => { setMode(event.target.value); edit(); }}>
-            {Object.entries(TITLES).map(([id, title]) => <option key={id} value={id}>{title}</option>)}
+            {Object.keys(groups).map((id) => <option key={id} value={id}>{TITLES[id]}</option>)}
           </select>
         </label>
         <label>题组
@@ -365,14 +334,19 @@ export default function PartyGames({
           <button className="party-glass" type="button" onClick={() => select('classic')}>
             <Sparkles /><strong>三体 · 黑暗森林</strong><span>星图策略与文明博弈</span>
           </button>
+          <button className="party-glass" type="button" onClick={() => select('roulette')}>
+            <Coins /><strong>轮盘·命运筹码</strong><span>净赚筹码兑换积分</span>
+          </button>
           {Object.entries(TITLES).map(([id, title]) => (
             <button key={id} className="party-glass" type="button" disabled={!connected || (counts[id] ?? 0) >= 15}
               onClick={() => select(id)}>
-              {id === 'draw' ? <Brush /> : <MessageCircle />}
+              {id === 'draw' ? <Brush /> : id === 'say' ? <MessageCircle /> : <Bomb />}
               <strong>{title}</strong><span>{counts[id] ?? 0} / 15 人</span>
             </button>
           ))}
         </div>
+      ) : mode === 'bomb' ? (
+        <NumberBomb party={party} self={self} connected={connected} isHost={Boolean(approval)} send={send} />
       ) : (
         <div className="party-game">
           <section className="party-stage party-glass" aria-label={mode === 'draw' ? '画板区' : '说词者发言区'}>
@@ -437,7 +411,7 @@ export default function PartyGames({
       )}
       {approval && wordBank && <WordBank initialMode={mode} initialGroups={wordBank}
         send={send} onClose={() => setWordBank(null)} />}
-      {approval && showSetup && mode && canStart && <GameSetup groups={party?.wordGroups?.[mode] ?? []}
+      {approval && showSetup && party?.wordGroups?.[mode] && canStart && <GameSetup groups={party.wordGroups[mode]}
         send={send} onClose={() => setShowSetup(false)} />}
     </main>
   );

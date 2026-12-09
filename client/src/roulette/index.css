@@ -1,0 +1,23 @@
+.gold-border {
+  border-color: rgba(212, 175, 55, 0.35);
+}
+
+.gold-glow {
+  box-shadow: 0 8px 24px -16px rgba(100, 74, 24, 0.32);
+}
+
+/* Custom slim scrollbar */
+.roulette-table ::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.roulette-table ::-webkit-scrollbar-track {
+  background: #eef2f7;
+}
+.roulette-table ::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+  border-radius: 9999px;
+}
+.roulette-table ::-webkit-scrollbar-thumb:hover {
+  background: #d97706;
+}

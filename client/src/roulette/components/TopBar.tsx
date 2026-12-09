@@ -1,0 +1,177 @@
+import React, { useState } from 'react';
+import {
+  ArrowLeft,
+  Layers,
+  BookOpen,
+  Crown,
+  Eye,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
+import { CardDef, ClientRoomState } from '../types';
+
+interface TopBarProps {
+  room: ClientRoomState;
+  onBack: () => void;
+  onOpenRules: () => void;
+  onToggleHostConsole?: () => void;
+  showHostConsole?: boolean;
+}
+
+const PHASE_LABELS: Record<ClientRoomState['phase'], string> = {
+  lobby: '等待开局',
+  bidding: '行动与暗拍阶段',
+  special_choice: '特殊决策阶段',
+  settlement: '结算播报阶段',
+  finished: '复盘模式 · 已结束',
+};
+
+export const TopBar: React.FC<TopBarProps> = ({
+  room,
+  onBack,
+  onOpenRules,
+  onToggleHostConsole,
+  showHostConsole,
+}) => {
+  const [poolOpen, setPoolOpen] = useState(false);
+
+  // Group remainingPool by shortLabel for clean card counting display
+  const groupedPool = room.remainingPool.reduce<
+    Record<string, { card: CardDef; count: number }>
+  >((acc, c) => {
+    if (!acc[c.shortLabel]) {
+      acc[c.shortLabel] = { card: c, count: 0 };
+    }
+    acc[c.shortLabel].count += 1;
+    return acc;
+  }, {});
+
+  const categoryColor = (cat: CardDef['category']) => {
+    switch (cat) {
+      case 'positive_mul':
+        return 'border-amber-400/50 bg-amber-500/15 text-amber-900';
+      case 'positive_add':
+        return 'border-emerald-500/40 bg-emerald-500/15 text-emerald-900';
+      case 'negative':
+        return 'border-red-500/40 bg-red-500/15 text-red-900';
+      case 'special':
+        return 'border-purple-400/50 bg-purple-500/15 text-purple-900';
+    }
+  };
+
+  return (
+    <header className="sticky top-0 z-30 bg-surface/95 backdrop-blur-md border-b border-amber-500/20">
+      <div className="max-w-7xl mx-auto px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+        {/* Left: Lobby Badge & Round */}
+        <div className="flex items-center gap-2 sm:gap-3">
+          <button type="button" onClick={onBack} className="inline-flex items-center gap-1 rounded-lg border border-amber-500/30 bg-inset px-2.5 py-1 text-xs font-bold text-amber-900">
+            <ArrowLeft size={14} /> 返回大厅
+          </button>
+          <span className="text-xs font-semibold text-amber-900">轮盘·命运筹码</span>
+
+          <div className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-slate-950">
+            <span className="text-amber-700">
+              {room.round > 0 ? `第 ${room.round}/${room.maxRounds} 轮` : '大厅准备'}
+            </span>
+          </div>
+
+          {room.mode === 'spectator' && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-[11px] text-sky-900">
+              <Eye className="w-3 h-3" />
+              观战{room.isGodView ? '(上帝)' : ''}
+            </span>
+          )}
+        </div>
+
+        {/* Center: Phase */}
+        <div className="flex items-center gap-2">
+          <span
+            className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${
+              room.phase === 'bidding'
+                ? 'bg-amber-500/15 border-amber-500/40 text-amber-900'
+                : 'bg-slate-100 border-line text-slate-800'
+            }`}
+          >
+            {PHASE_LABELS[room.phase]}
+          </span>
+        </div>
+
+        {/* Right: Remaining Pool & Host Console & Rules */}
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          {room.round > 0 && (
+            <button
+              onClick={() => setPoolOpen((v) => !v)}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-inset border border-amber-500/30 hover:border-amber-400 text-xs text-amber-900 transition"
+            >
+              <Layers className="w-3.5 h-3.5 text-amber-700" />
+              <span>剩余卡池({room.remainingPool.length})</span>
+              {poolOpen ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </button>
+          )}
+
+          {room.isHost && onToggleHostConsole && (
+            <button
+              onClick={onToggleHostConsole}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-medium transition ${
+                showHostConsole
+                  ? 'bg-amber-500 text-zinc-950 border-amber-400'
+                  : 'bg-inset border-amber-500/40 text-amber-900 hover:bg-slate-100'
+              }`}
+            >
+              <Crown className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">房主控制台</span>
+              <span className="sm:hidden">控制台</span>
+            </button>
+          )}
+
+          <button
+            onClick={onOpenRules}
+            className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-inset border border-line hover:border-slate-400 text-xs text-slate-700 transition"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">角色图鉴</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Expandable Remaining Card Pool */}
+      {poolOpen && room.round > 0 && (
+        <div className="border-t border-line bg-canvas px-3 py-2.5">
+          <div className="max-w-7xl mx-auto">
+            <div className="text-[11px] text-slate-600 mb-2 flex items-center justify-between">
+              <span>公开剩余卡池（第1轮固定 +20，第2-15轮随机不放回抽取，供记牌推理）：</span>
+              {room.currentCard && (
+                <span className="text-amber-900 font-semibold">
+                  本轮已揭示：{room.currentCard.label}
+                </span>
+              )}
+            </div>
+            {room.remainingPool.length === 0 ? (
+              <div className="text-xs text-slate-500">卡池已全部抽完</div>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {Object.values(groupedPool).map(({ card, count }) => (
+                  <span
+                    key={card.shortLabel}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-xs font-medium ${categoryColor(
+                      card.category
+                    )}`}
+                  >
+                    <span>{card.shortLabel}</span>
+                    {count > 1 && (
+                      <span className="text-[10px] opacity-80 font-mono">×{count}</span>
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </header>
+  );
+};

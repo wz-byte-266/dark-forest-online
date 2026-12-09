@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+@theme {
+  --color-canvas: #f2f5fa;
+  --color-surface: #ffffff;
+  --color-inset: #f5f7fb;
+  --color-warm: #fff6e0;
+  --color-line: #cbd5e1;
+}
+
 @layer base {
   html,
   body,

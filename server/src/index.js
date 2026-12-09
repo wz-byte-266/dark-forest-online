@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import { Server } from 'socket.io';
 import cors from 'cors';
 import { createPartyGames } from './partyGames.js';
+import { tsImport } from 'tsx/esm/api';
 
 import { STAR_ADJACENCY, STAR_METADATA } from './constants.js';
 import {
@@ -69,17 +70,19 @@ import {
   buyCosmetic,
   equipCosmetic,
   adjustPlayerPoints,
+  awardRoulettePoints,
 } from './statsService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+const SERVICE_NAME = 'Dark Forest Online';
 app.use(cors());
 app.use(express.json());
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, name: 'Dark Forest Online' });
+  res.json({ ok: true, name: SERVICE_NAME });
 });
 
 app.get('/api/map', (_req, res) => {
@@ -169,7 +172,7 @@ if (fs.existsSync(clientDistPath)) {
       maxAge: '7d',
       etag: true,
       setHeaders(res, filePath) {
-        if (filePath.endsWith('index.html')) {
+        if (filePath.endsWith('.html')) {
           res.setHeader('Cache-Control', 'no-cache');
         }
       },
@@ -193,7 +196,16 @@ const io = new Server(server, {
   },
 });
 
+const { registerRoulette } = await tsImport('./roulette/index.ts', import.meta.url);
+
 const socketToRoom = new Map();
+registerRoulette(io, awardRoulettePoints, (socket) => {
+  const roomCode = socketToRoom.get(socket.id);
+  if (!roomCode) return null;
+  const client = findClientBySocket(getOrCreateRoom(roomCode), socket.id);
+  if (!client) return null;
+  return { roomCode, userId: client.entity.id, nickname: client.entity.nickname, role: client.role };
+});
 const party = createPartyGames(io, (socket) => {
   const roomId = socketToRoom.get(socket.id);
   if (!roomId) return null;
@@ -508,6 +520,27 @@ io.on('connection', (socket) => {
 });
 
 const PORT = process.env.PORT || 3000;
+server.once('error', async (error) => {
+  if (error.code === 'EADDRINUSE') {
+    const url = `http://localhost:${PORT}`;
+    try {
+      const response = await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(2000) });
+      if (response.ok) {
+        const health = await response.json();
+        if (health.ok === true && health.name === SERVICE_NAME) {
+          console.log(`🌌 游戏室已在运行，请打开 ${url}`);
+          return;
+        }
+      }
+    } catch {
+      // The listener on this port did not identify itself as the game room.
+    }
+    console.error(`启动失败：端口 ${PORT} 已被其他服务占用，请设置 PORT 使用其他端口。`);
+  } else {
+    console.error(`启动失败：${error.message}`);
+  }
+  process.exitCode = 1;
+});
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`🌌 代号：黑暗森林 服务端已启动: http://localhost:${PORT}`);
 });
