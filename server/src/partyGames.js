@@ -301,6 +301,12 @@ export function createPartyGames(io, findClient) {
       if (round.finished) publish(room);
       else finish(room, game, round);
     }, { broadcast: false }));
+    socket.on('party_finish_draw_round', handle((room, game, person) => {
+      const round = game.round;
+      if (game.mode !== 'draw' || round.presenterId !== person.id) return '仅画手可结束本轮';
+      if (round.deadline === null) return '请先落笔再结束本轮';
+      finish(room, game, round);
+    }, { live: true, broadcast: false }));
     for (const action of ['set', 'pay', 'launch', 'guess']) {
       socket.on(`party_bomb_${action}`, handle((room, game, person, payload) => {
         if (game.mode !== BOMB || !game.bomb) return '请先开始数字炸弹';
