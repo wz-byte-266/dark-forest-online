@@ -152,7 +152,14 @@
 .party-stage-heading { flex: none; flex-wrap: wrap; justify-content: space-between; }
 .party-stage-heading h2 { font-weight: 700; }
 .party-stage-heading span, .party-stage-heading b { color: var(--party-accent); font-size: .8rem; }
-.party-answer { padding: .25rem .45rem; font-size: .85rem; }
+.party-answer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+  padding: .25rem .45rem;
+  font-size: .85rem;
+  overflow-wrap: anywhere;
+}
 .party-board { position: relative; min-height: 0; flex: 1; container-type: size; }
 .party-canvas-frame {
   position: absolute;

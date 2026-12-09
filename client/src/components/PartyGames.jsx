@@ -13,42 +13,61 @@ const PALETTE = [
 const WIDTH = 1000;
 const HEIGHT = 600;
 
-function DrawingBoard({ roundId, canDraw, send }) {
+function paintSegment(context, color, from, to) {
+  context.globalCompositeOperation = color === 'eraser' ? 'destination-out' : 'source-over';
+  context.lineWidth = color === 'eraser' ? 30 : 5;
+  context.lineCap = 'round';
+  context.strokeStyle = color === 'eraser' ? '#000' : color;
+  context.beginPath();
+  context.moveTo(from[0] * WIDTH, from[1] * HEIGHT);
+  context.lineTo(to[0] * WIDTH + (from[0] === to[0] && from[1] === to[1] ? 0.01 : 0), to[1] * HEIGHT);
+  context.stroke();
+}
+
+function DrawingBoard({ roundId, canDraw, timerStarted, send }) {
   const canvas = useRef(null);
   const stroke = useRef(null);
+  const queued = useRef(null);
+  const frame = useRef(null);
+  const pending = useRef(new Map());
   const [color, setColor] = useState(PALETTE[0][1]);
+  const activeColor = color === 'eraser' && !timerStarted ? PALETTE[0][1] : color;
 
   useEffect(() => {
     if (!roundId) return;
     const context = canvas.current.getContext('2d');
-    function paint(color, from, to) {
-      context.globalCompositeOperation = color === 'eraser' ? 'destination-out' : 'source-over';
-      context.lineWidth = color === 'eraser' ? 30 : 5;
-      context.lineCap = 'round';
-      context.strokeStyle = color === 'eraser' ? '#000' : color;
-      context.beginPath();
-      context.moveTo(from[0] * WIDTH, from[1] * HEIGHT);
-      context.lineTo(to[0] * WIDTH + (from[0] === to[0] && from[1] === to[1] ? 0.01 : 0), to[1] * HEIGHT);
-      context.stroke();
+    function paintBatch({ color, segments }) {
+      for (const [from, to] of segments) paintSegment(context, color, from, to);
     }
     function onSegment(data) {
-      if (data.roundId === roundId) paint(data.color, data.from, data.to);
+      if (data.roundId !== roundId || pending.current.delete(data.batchId)) return;
+      if (data.segments) paintBatch(data);
+      else paintSegment(context, data.color, data.from, data.to);
     }
     function onReset(data) {
       if (data.roundId !== roundId) return;
       context.clearRect(0, 0, WIDTH, HEIGHT);
-      for (const line of data.strokes) {
-        for (const [from, to] of line.segments) paint(line.color, from, to);
-      }
+      for (const line of data.strokes) paintBatch(line);
+      for (const batch of pending.current.values()) paintBatch(batch);
+      if (queued.current) paintBatch(queued.current);
+    }
+    function clearInput() {
+      cancelAnimationFrame(frame.current);
+      frame.current = null;
+      stroke.current = null;
+      queued.current = null;
+      pending.current.clear();
     }
     context.clearRect(0, 0, WIDTH, HEIGHT);
     socket.on('party_board_segment', onSegment);
     socket.on('party_board_reset', onReset);
+    socket.on('disconnect', clearInput);
     socket.emit('party_board', { roundId });
     return () => {
       socket.off('party_board_segment', onSegment);
       socket.off('party_board_reset', onReset);
-      stroke.current = null;
+      socket.off('disconnect', clearInput);
+      clearInput();
     };
   }, [roundId]);
 
@@ -58,12 +77,35 @@ function DrawingBoard({ roundId, canDraw, send }) {
     return [clamp((event.clientX - left) / width), clamp((event.clientY - top) / height)];
   }
 
-  function extend(event) {
+  function flush() {
+    cancelAnimationFrame(frame.current);
+    frame.current = null;
+    const batch = queued.current;
+    queued.current = null;
+    if (!batch || !socket.connected) return;
+    pending.current.set(batch.batchId, batch);
+    socket.emit('party_stroke', batch, () => {
+      // A successful broadcast already consumed the local preview.
+      if (pending.current.delete(batch.batchId) && socket.connected) {
+        socket.emit('party_board', { roundId: batch.roundId });
+      }
+    });
+  }
+
+  function extend(event, immediate = false) {
     const line = stroke.current;
     if (!canDraw || !socket.connected || line?.pointer !== event.pointerId) return;
     const to = position(event);
-    socket.emit('party_stroke', { roundId, strokeId: line.id, color: line.color, from: line.last, to });
+    if (!immediate && line.last[0] === to[0] && line.last[1] === to[1]) return;
+    paintSegment(canvas.current.getContext('2d'), line.color, line.last, to);
+    queued.current ??= {
+      roundId, strokeId: line.id, color: line.color,
+      batchId: `${line.id}:${line.nextBatch++}`, segments: [],
+    };
+    queued.current.segments.push([line.last, to]);
     line.last = to;
+    if (immediate || queued.current.segments.length === 64) flush();
+    else if (frame.current === null) frame.current = requestAnimationFrame(flush);
   }
 
   return (
@@ -77,19 +119,26 @@ function DrawingBoard({ roundId, canDraw, send }) {
             aria-label="实时画板"
             data-drawing={canDraw}
             onPointerDown={(event) => {
-              if (!canDraw || stroke.current || event.button !== 0) return;
+              if (!canDraw || !socket.connected || stroke.current || event.button !== 0) return;
               event.currentTarget.setPointerCapture(event.pointerId);
               stroke.current = {
                 pointer: event.pointerId,
                 id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-                color,
+                color: activeColor,
+                nextBatch: 0,
                 last: position(event),
               };
-              extend(event);
+              extend(event, true);
             }}
             onPointerMove={extend}
+            onPointerUp={(event) => {
+              extend(event);
+              if (stroke.current?.pointer === event.pointerId) flush();
+            }}
             onLostPointerCapture={(event) => {
-              if (stroke.current?.pointer === event.pointerId) stroke.current = null;
+              if (stroke.current?.pointer !== event.pointerId) return;
+              flush();
+              stroke.current = null;
             }}
           />
         </div>
@@ -98,12 +147,15 @@ function DrawingBoard({ roundId, canDraw, send }) {
         <div className="party-toolbar" role="group" aria-label="画板工具">
           {PALETTE.map(([name, value]) => (
             <button key={value} className="party-swatch" type="button" style={{ '--swatch': value }}
-              title={name} aria-label={name} aria-pressed={color === value} onClick={() => setColor(value)} />
+              title={name} aria-label={name} aria-pressed={activeColor === value} onClick={() => setColor(value)} />
           ))}
-          <button type="button" title="橡皮" aria-label="橡皮" aria-pressed={color === 'eraser'}
+          <button type="button" title="橡皮" aria-label="橡皮" aria-pressed={activeColor === 'eraser'} disabled={!timerStarted}
             onClick={() => setColor('eraser')}><Eraser size={17} /></button>
           <button type="button" title="撤回一笔" aria-label="撤回一笔"
-            onClick={() => send('party_undo', { roundId })}><Undo2 size={17} /></button>
+            onClick={() => {
+              flush();
+              send('party_undo', { roundId });
+            }}><Undo2 size={17} /></button>
         </div>
       )}
     </>
@@ -235,9 +287,10 @@ function WordBank({ initialMode, initialGroups, send, onClose }) {
   );
 }
 
-function GameSetup({ groups, send, onClose }) {
+function GameSetup({ groups, roundSeconds, send, onClose }) {
   const dialog = useRef(null);
   const [selected, setSelected] = useState([]);
+  const [duration, setDuration] = useState(roundSeconds);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -250,12 +303,16 @@ function GameSetup({ groups, send, onClose }) {
         if (!selected.length || starting) return;
         setStarting(true);
         setError('');
-        send('party_start', { groups: selected }, onClose, (message) => {
+        send('party_start', { groups: selected, roundSeconds: Number(duration) }, onClose, (message) => {
           setStarting(false);
           setError(message);
         });
       }}>
-        <h2 id="party-setup-title">选择本局题组</h2>
+        <h2 id="party-setup-title">设置本局游戏</h2>
+        <label>每轮倒计时（秒）
+          <input type="number" min={1} max={3600} step={1} required value={duration} disabled={starting}
+            onChange={(event) => setDuration(event.target.value)} />
+        </label>
         <fieldset className="party-group-list" aria-label="题组，可多选">
           {groups.map(({ name, count }) => (
             <label key={name}>
@@ -283,24 +340,31 @@ export default function PartyGames({
   party, self, roomId, connected, select, send, blur, onSettings, onShop, approval,
 }) {
   const { mode, round, members = [], counts = {}, balance = 0, canStart, canEnd, endedByHost, remainingWords } = party ?? {};
-  const [seconds, setSeconds] = useState(0);
+  const [countdown, setCountdown] = useState(null);
   const [wordBank, setWordBank] = useState(null);
   const [showSetup, setShowSetup] = useState(false);
-  const deadline = useRef(null);
+  const roundId = round?.id;
+  const roundDeadline = round?.deadline;
+  const remainingMs = round?.remainingMs;
+  const roundFinished = round?.finished;
   useEffect(() => {
-    if (!round || round.finished) return;
-    if (deadline.current?.id !== round.id) {
-      deadline.current = { id: round.id, at: performance.now() + round.remainingMs };
-    }
-    const tick = () => setSeconds(Math.max(0, Math.ceil((deadline.current.at - performance.now()) / 1000)));
+    if (roundDeadline == null || roundFinished) return;
+    const expiresAt = performance.now() + remainingMs;
+    const tick = () => {
+      const seconds = Math.max(0, Math.ceil((expiresAt - performance.now()) / 1000));
+      setCountdown((current) => current?.roundId === roundId && current.seconds === seconds
+        ? current : { roundId, seconds });
+    };
     tick();
     const interval = setInterval(tick, 150);
     return () => clearInterval(interval);
-  }, [round?.id, round?.finished]);
+  }, [roundId, roundDeadline, remainingMs, roundFinished]);
 
   const isPresenter = self.id === round?.presenterId;
   const roundInProgress = Boolean(round && !round.finished);
-  const live = roundInProgress && seconds > 0 && connected;
+  const timerStarted = roundDeadline != null;
+  const seconds = countdown?.roundId === roundId ? countdown?.seconds : Math.ceil(remainingMs / 1000);
+  const live = roundInProgress && (!timerStarted || seconds > 0) && connected;
   const online = members.filter((member) => member.connected).length;
   const post = (text, done) => send('party_message', { roundId: round.id, text }, done);
   const postPublicMessage = (text, done) => {
@@ -355,13 +419,18 @@ export default function PartyGames({
               {round && <span>{round.presenterName} {mode === 'draw' ? '作画' : '出题'}</span>}
               {endedByHost ? <b>主持人已结束本局</b> : round && <b>{round.finished
                 ? (remainingWords ? (round.nextRoundAt ? '即将开始下一轮' : '本轮已结束') : '本局题目已抽完')
-                : `${seconds} 秒`}</b>}
+                : timerStarted ? `${seconds} 秒` : mode === 'draw' ? '等待画手落笔' : '等待说词者发出首条提示'}</b>}
             </div>
-            {round?.answer && <div className="party-answer">
-              {round.finished ? '答案' : '你的词'} · <strong>{round.answer}</strong>
-              {round.finished && <span>{round.settling ? ' · 积分保存中' : ` · 出题者 +${round.presenterPoints} 分`}</span>}
+            {round && <div className="party-answer">
+              {!round.finished && <span>本轮词语 <strong>{round.answerLength}</strong> 个字</span>}
+              {round.answer && <span>
+                {round.finished ? '答案' : '你的词'} · <strong>{round.answer}</strong>
+                {round.finished && (round.settling ? ' · 积分保存中' : ` · 出题者 +${round.presenterPoints} 分`)}
+              </span>}
+              {round.previousAnswer && <span>上轮答案 · <strong>{round.previousAnswer}</strong></span>}
             </div>}
-            {mode === 'draw' ? <DrawingBoard roundId={round?.id} canDraw={live && isPresenter} send={send} />
+            {mode === 'draw' ? <DrawingBoard roundId={round?.id} canDraw={live && isPresenter}
+              timerStarted={timerStarted} send={send} />
               : <Messages entries={round?.clues ?? []} placeholder="等待说词者发布提示" />}
             {mode === 'say' && live && isPresenter && (
               <ChatForm key={round.id} placeholder="输入文字提示" onSubmit={post} />
@@ -402,9 +471,10 @@ export default function PartyGames({
               </div>
               <Messages entries={party.wordMessages ?? []} placeholder={roundInProgress ? '等待玩家猜词' : '暂无聊天消息'} />
               <ChatForm key={roundInProgress ? round.id : mode} onSubmit={postPublicMessage}
-                disabled={!connected || (roundInProgress && (!live || !round.guessers.includes(self.id)))}
+                disabled={!connected || (roundInProgress && (!live || !timerStarted || !round.guessers.includes(self.id)))}
                 placeholder={!roundInProgress ? '输入聊天内容' : isPresenter ? '本轮由你出题'
-                  : !round.guessers.includes(self.id) ? '下一轮可参与猜词' : '猜词时只输入答案'} />
+                  : !round.guessers.includes(self.id) ? '下一轮可参与猜词'
+                    : !timerStarted ? '等待出题后开始猜词' : '猜词时只输入答案'} />
             </section>
           </div>
         </div>
@@ -412,7 +482,7 @@ export default function PartyGames({
       {approval && wordBank && <WordBank initialMode={mode} initialGroups={wordBank}
         send={send} onClose={() => setWordBank(null)} />}
       {approval && showSetup && party?.wordGroups?.[mode] && canStart && <GameSetup groups={party.wordGroups[mode]}
-        send={send} onClose={() => setShowSetup(false)} />}
+        roundSeconds={party.roundSeconds ?? 60} send={send} onClose={() => setShowSetup(false)} />}
     </main>
   );
 }

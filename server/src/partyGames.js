@@ -12,7 +12,8 @@ const DEFAULT_GROUPS = [
   { name: '游戏与生活', words: ['机器人', '冰淇淋', '棉花糖', '乒乓球', '滑板', '稻草人', '万花筒', '不倒翁', '跳绳', '纸飞机', '鸡蛋', '七巧板'] },
 ];
 const COLORS = ['#172033', '#dc2626', '#ea580c', '#16a34a', '#2563eb', '#9333ea'];
-const ROUND_MS = 60_000;
+const DEFAULT_ROUND_SECONDS = 60;
+const MAX_ROUND_SECONDS = 3600;
 const RESULTS_MS = 3_000;
 const LIMIT = 15;
 const MAX_SEGMENTS = 12_000;
@@ -105,8 +106,10 @@ export function createPartyGames(io, findClient) {
         presenterName: round.presenterName,
         guessers: round.roster.filter((id) => id !== round.presenterId),
         deadline: round.deadline,
-        remainingMs: Math.max(0, round.deadline - Date.now()),
+        remainingMs: round.deadline === null ? null : Math.max(0, round.deadline - Date.now()),
         finished: round.finished,
+        answerLength: round.answerLength,
+        previousAnswer: round.previousAnswer,
         answer: round.finished || person.id === round.presenterId ? round.answer : null,
         clues: round.clues,
         winners: round.winners,
@@ -115,6 +118,7 @@ export function createPartyGames(io, findClient) {
         nextRoundAt: round.nextRoundAt,
       } : null,
       ...(person === room.host ? {
+        roundSeconds: game?.roundSeconds ?? DEFAULT_ROUND_SECONDS,
         wordGroups: Object.fromEntries(MODES.map((mode) => [
           mode, Array.from(groupWords(all[mode]), ([name, words]) => ({ name, count: words.size })),
         ])),
@@ -195,7 +199,9 @@ export function createPartyGames(io, findClient) {
       presenterName: presenter.nickname,
       roster: online.map((member) => member.id),
       answer,
-      deadline: Date.now() + ROUND_MS,
+      answerLength: [...answer].length,
+      previousAnswer: previous?.finished ? previous.answer : null,
+      deadline: null,
       finished: false,
       settling: false,
       presenterPoints: null,
@@ -205,7 +211,14 @@ export function createPartyGames(io, findClient) {
       segmentCount: 0,
     };
     game.round = round;
-    round.timer = setTimeout(() => finish(room, game, round), ROUND_MS).unref();
+  }
+
+  function startCountdown(room, game, round) {
+    if (round.deadline !== null) return false;
+    const duration = game.roundSeconds * 1000;
+    round.deadline = Date.now() + duration;
+    round.timer = setTimeout(() => finish(room, game, round), duration).unref();
+    return true;
   }
 
   function register(socket) {
@@ -219,7 +232,8 @@ export function createPartyGames(io, findClient) {
         const game = Object.values(all).find((entry) => entry.ids.has(person.id));
         if (needsGame && !game) return cb({ error: '请先选择小游戏' });
         const round = game?.round;
-        if (live && (!round || round.id !== payload?.roundId || round.finished || Date.now() >= round.deadline)) {
+        if (live && (!round || round.id !== payload?.roundId || round.finished
+          || (round.deadline !== null && Date.now() >= round.deadline))) {
           return cb({ error: '当前轮次已结束' });
         }
         const result = action(room, game, person, payload ?? {});
@@ -241,7 +255,7 @@ export function createPartyGames(io, findClient) {
       current?.ids.delete(person.id);
       next?.ids.add(person.id);
     }, { needsGame: false }));
-    socket.on('party_start', handle((room, game, person, { groups, variant }) => {
+    socket.on('party_start', handle((room, game, person, { groups, variant, roundSeconds = DEFAULT_ROUND_SECONDS }) => {
       if (person !== room.host) return '仅主持人可开始游戏';
       if (!canStart(game)) return '当前游戏还在进行中';
       const online = onlineMembers(room, game);
@@ -251,6 +265,9 @@ export function createPartyGames(io, findClient) {
         if (error) return error;
         game.endedByHost = false;
         return;
+      }
+      if (!Number.isInteger(roundSeconds) || roundSeconds < 1 || roundSeconds > MAX_ROUND_SECONDS) {
+        return '每轮时长须为 1–3600 秒的整数';
       }
       if (!Array.isArray(groups) || !groups.length || groups.length > MAX_GROUPS) return '请选择至少一组题目';
       const available = groupWords(game);
@@ -262,6 +279,7 @@ export function createPartyGames(io, findClient) {
       }
       if (!words.size) return '所选题组没有可用的题目';
       game.endedByHost = false;
+      game.roundSeconds = roundSeconds;
       game.words = [...words];
       startRound(room, game, person);
     }));
@@ -364,9 +382,11 @@ export function createPartyGames(io, findClient) {
         if (game.mode !== 'say') return '本轮请用画板出题';
         if (round.clues.length >= 100) return '本轮提示已达上限';
         round.clues.push(message);
+        startCountdown(room, game, round);
         publish(room);
         return;
       }
+      if (round.deadline === null) return '请等待出题者开始后再猜词';
       if (clean === round.answer && !round.winners.some((winner) => winner.id === person.id)) {
         const points = [10, 8, 6, 4, 2][round.winners.length] ?? 1;
         const result = adjustPlayerPoints(person.nickname, points, { earned: true });
@@ -379,22 +399,31 @@ export function createPartyGames(io, findClient) {
       if (round.winners.length === round.roster.length - 1) finish(room, game, round);
       else publish(room);
     }, { live: true, broadcast: false }));
-    socket.on('party_stroke', handle((room, game, person, { strokeId, color, from, to }) => {
+    socket.on('party_stroke', handle((room, game, person, { strokeId, color, from, to, segments, batchId }) => {
       const round = game.round;
       if (game.mode !== 'draw' || round.presenterId !== person.id) return '仅画手可绘画';
       const point = (value) => Array.isArray(value) && value.length === 2
         && value.every((coordinate) => Number.isFinite(coordinate) && coordinate >= 0 && coordinate <= 1);
+      const lines = segments === undefined ? [[from, to]] : segments;
       if (typeof strokeId !== 'string' || strokeId.length > 40 || !strokeId.length
-        || !(color === 'eraser' || COLORS.includes(color)) || !point(from) || !point(to)) return '画笔数据无效';
-      if (round.segmentCount >= MAX_SEGMENTS) return '画板已满，请撤回部分笔画';
+        || !(color === 'eraser' || COLORS.includes(color))
+        || !Array.isArray(lines) || !lines.length || lines.length > 64
+        || !lines.every((line) => Array.isArray(line) && line.length === 2 && line.every(point))
+        || (segments !== undefined && (typeof batchId !== 'string' || batchId.length > 64))) return '画笔数据无效';
+      if (round.segmentCount + lines.length > MAX_SEGMENTS) return '画板已满，请撤回部分笔画';
+      if (round.deadline === null && color === 'eraser') return;
       let stroke = round.strokes.at(-1);
       if (stroke?.id !== strokeId) {
         stroke = { id: strokeId, color, segments: [] };
         round.strokes.push(stroke);
       }
-      stroke.segments.push([from, to]);
-      round.segmentCount += 1;
-      board(room, game, 'party_board_segment', { roundId: round.id, color: stroke.color, from, to });
+      stroke.segments.push(...lines);
+      round.segmentCount += lines.length;
+      if (startCountdown(room, game, round)) publish(room);
+      board(room, game, 'party_board_segment', {
+        roundId: round.id, color: stroke.color,
+        ...(segments === undefined ? { from, to } : { segments: lines, batchId }),
+      });
     }, { live: true, broadcast: false }));
     socket.on('party_undo', handle((room, game, person) => {
       const round = game.round;
