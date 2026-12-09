@@ -190,6 +190,30 @@ export const DEFAULT_EQUIPPED_COSMETICS = {
 
 export const COSMETICS_CATALOG = [
   {
+    id: 'theme_huang_hun_zai_jian',
+    type: 'theme',
+    name: '黄昏与最后一次再见',
+    price: 99,
+  },
+  {
+    id: 'theme_fei_qi_hua_fang',
+    type: 'theme',
+    name: '废弃花房中的独奏',
+    price: 99,
+  },
+  {
+    id: 'theme_xue_shan_tan_ce',
+    type: 'theme',
+    name: '雪山探测',
+    price: 99,
+  },
+  {
+    id: 'theme_xue_zhong_zhe_mei',
+    type: 'theme',
+    name: '雪中折梅',
+    price: 99,
+  },
+  {
     id: 'theme_video_test',
     type: 'theme',
     name: '空白の动态壁纸',

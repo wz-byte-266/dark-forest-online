@@ -267,7 +267,47 @@
   --df-photo-art: url("./assets/theme-backgrounds/qian-landscape.jpg");
 }
 
+[data-theme="theme_xue_zhong_zhe_mei"],
+.df-theme-cover[data-art="theme_xue_zhong_zhe_mei"] {
+  --df-photo-art: url("./assets/theme-backgrounds/xue-zhong-zhe-mei-landscape.png");
+}
+
+[data-theme="theme_xue_shan_tan_ce"],
+.df-theme-cover[data-art="theme_xue_shan_tan_ce"] {
+  --df-photo-art: url("./assets/theme-backgrounds/xue-shan-tan-ce-landscape.png");
+}
+
+[data-theme="theme_fei_qi_hua_fang"],
+.df-theme-cover[data-art="theme_fei_qi_hua_fang"] {
+  --df-photo-art: url("./assets/theme-backgrounds/fei-qi-hua-fang-landscape.png");
+}
+
+[data-theme="theme_huang_hun_zai_jian"],
+.df-theme-cover[data-art="theme_huang_hun_zai_jian"] {
+  --df-photo-art: url("./assets/theme-backgrounds/huang-hun-zai-jian-landscape.png");
+}
+
 @media (orientation: portrait) {
+  [data-theme="theme_huang_hun_zai_jian"],
+  .df-theme-cover[data-art="theme_huang_hun_zai_jian"] {
+    --df-photo-art: url("./assets/theme-backgrounds/huang-hun-zai-jian-portrait.png");
+  }
+
+  [data-theme="theme_fei_qi_hua_fang"],
+  .df-theme-cover[data-art="theme_fei_qi_hua_fang"] {
+    --df-photo-art: url("./assets/theme-backgrounds/fei-qi-hua-fang-portrait.png");
+  }
+
+  [data-theme="theme_xue_shan_tan_ce"],
+  .df-theme-cover[data-art="theme_xue_shan_tan_ce"] {
+    --df-photo-art: url("./assets/theme-backgrounds/xue-shan-tan-ce-portrait.png");
+  }
+
+  [data-theme="theme_xue_zhong_zhe_mei"],
+  .df-theme-cover[data-art="theme_xue_zhong_zhe_mei"] {
+    --df-photo-art: url("./assets/theme-backgrounds/xue-zhong-zhe-mei-portrait.png");
+  }
+
   [data-theme="theme_mihu"],
   .df-theme-cover[data-art="theme_mihu"] {
     --df-photo-art: url("./assets/theme-backgrounds/mihu-portrait.jpg");
@@ -294,9 +334,74 @@
   }
 }
 
-[data-theme]:is([data-theme="theme_mihu"], [data-theme="theme_liangxiao"], [data-theme="theme_kongbai"], [data-theme="theme_qian"]) .df-app-bg,
-.df-theme-cover:is([data-art="theme_mihu"], [data-art="theme_liangxiao"], [data-art="theme_kongbai"], [data-art="theme_qian"]) {
+[data-theme]:is([data-theme="theme_mihu"], [data-theme="theme_liangxiao"], [data-theme="theme_kongbai"], [data-theme="theme_qian"], [data-theme="theme_xue_zhong_zhe_mei"], [data-theme="theme_xue_shan_tan_ce"]) .df-app-bg,
+:is([data-theme="theme_fei_qi_hua_fang"], [data-theme="theme_huang_hun_zai_jian"]) .df-app-bg,
+.df-theme-cover:is([data-art="theme_fei_qi_hua_fang"], [data-art="theme_huang_hun_zai_jian"]),
+.df-theme-cover:is([data-art="theme_mihu"], [data-art="theme_liangxiao"], [data-art="theme_kongbai"], [data-art="theme_qian"], [data-art="theme_xue_zhong_zhe_mei"], [data-art="theme_xue_shan_tan_ce"]) {
   background: var(--df-photo-art) center / cover no-repeat #020617;
+}
+
+[data-theme="theme_huang_hun_zai_jian"] {
+  --df-planet-fill: #000;
+  --df-planet-border: #d6808d;
+  --df-home-planet-fill: var(--df-planet-fill);
+  --df-home-planet-border: var(--df-planet-border);
+  --df-star-label-outline: #020617;
+}
+
+[data-theme="theme_fei_qi_hua_fang"] {
+  --df-planet-fill: #164b35;
+  --df-planet-border: #fff;
+  --df-home-planet-fill: var(--df-planet-fill);
+  --df-home-planet-border: var(--df-planet-border);
+  --df-star-label-outline: #020617;
+}
+
+[data-theme="theme_xue_shan_tan_ce"] {
+  --df-planet-fill: #123369;
+  --df-planet-border: #fff;
+  --df-home-planet-fill: var(--df-planet-fill);
+  --df-home-planet-border: var(--df-planet-border);
+  --df-star-label-outline: #020617;
+}
+
+[data-theme="theme_xue_zhong_zhe_mei"] {
+  --df-accent: #cb3e41;
+  --df-accent-glow: #cb3e4166;
+  --df-panel-bg: #321519e6;
+  --df-panel-border: var(--df-accent);
+  --df-planet-fill: var(--df-accent);
+  --df-planet-border: #fff;
+  --df-home-planet-fill: var(--df-planet-fill);
+  --df-home-planet-border: var(--df-planet-border);
+  --color-cyan-200: #ffe5e5;
+  --color-cyan-300: #ffc5c6;
+  --color-cyan-400: var(--df-accent);
+  --color-cyan-500: var(--df-accent);
+  --color-cyan-600: var(--df-accent);
+  --color-cyan-700: #a62d30;
+  --color-cyan-900: #562125;
+  --color-cyan-950: #321519;
+  --color-sky-200: var(--color-cyan-200);
+  --color-sky-300: var(--color-cyan-300);
+  --color-sky-400: var(--df-accent);
+  --color-sky-500: var(--df-accent);
+  --color-sky-600: var(--df-accent);
+  --color-sky-700: var(--color-cyan-700);
+  --color-sky-900: var(--color-cyan-900);
+  --color-sky-950: var(--color-cyan-950);
+}
+
+[data-theme="theme_xue_zhong_zhe_mei"] .df-join-submit {
+  background: var(--df-accent);
+}
+
+[data-theme="theme_xue_zhong_zhe_mei"] .df-join-submit:enabled:hover {
+  background: var(--color-cyan-700);
+}
+
+[data-theme="theme_xue_zhong_zhe_mei"] .party-lobby button.party-glass {
+  border-color: var(--df-accent);
 }
 
 [data-theme="theme_mihu"] {
@@ -370,7 +475,7 @@
   }
 }
 
-[data-theme]:is([data-theme="theme_mihu"], [data-theme="theme_liangxiao"], [data-theme="theme_qian"]) {
+[data-theme]:is([data-theme="theme_mihu"], [data-theme="theme_liangxiao"], [data-theme="theme_qian"], [data-theme="theme_xue_zhong_zhe_mei"]) {
   --df-star-label-outline: #020617;
 }
 
