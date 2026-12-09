@@ -159,7 +159,7 @@ export function createPartyGames(io, findClient) {
       if (!member.connected) game.ids.delete(member.id);
     }
     const correct = round.winners.length;
-    round.presenterPoints = correct === round.roster.length - 1 ? 0 : correct;
+    round.presenterPoints = correct > 0 && correct < round.roster.length - 1 ? 1 : 0;
     function settle() {
       if (round.presenterPoints) {
         const presenter = [room.host, ...room.players, ...room.spectators]
