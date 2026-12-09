@@ -52,7 +52,7 @@ export function createPartyGames(io, findClient) {
     if (!room.partyGames) {
       const customGroups = loadPartyWords(room.roomId);
       room.partyGames = Object.fromEntries(MODES.map((mode) => [
-        mode, { mode, ids: new Set(), words: [], customGroups: customGroups[mode], round: null },
+        mode, { mode, ids: new Set(), words: [], customGroups: customGroups[mode], round: null, messages: [] },
       ]));
     }
     return room.partyGames;
@@ -84,6 +84,7 @@ export function createPartyGames(io, findClient) {
       canEnd: Boolean(game && canEnd(game) && person === room.host),
       endedByHost: Boolean(game?.endedByHost),
       remainingWords: game?.words.length ?? 0,
+      wordMessages: game?.messages ?? [],
       round: round ? {
         id: round.id,
         presenterId: round.presenterId,
@@ -93,7 +94,6 @@ export function createPartyGames(io, findClient) {
         remainingMs: Math.max(0, round.deadline - Date.now()),
         finished: round.finished,
         answer: round.finished || person.id === round.presenterId ? round.answer : null,
-        guesses: round.guesses,
         clues: round.clues,
         winners: round.winners,
         presenterPoints: round.presenterPoints,
@@ -178,7 +178,6 @@ export function createPartyGames(io, findClient) {
       settling: false,
       presenterPoints: null,
       clues: [],
-      guesses: [],
       winners: [],
       strokes: [],
       segmentCount: 0,
@@ -294,6 +293,14 @@ export function createPartyGames(io, findClient) {
       if (game.mode !== 'draw' || game.round?.id !== roundId) return;
       socket.emit('party_board_reset', { roundId, strokes: game.round.strokes });
     }, { broadcast: false }));
+    socket.on('party_word_chat', handle((_room, game, person, { mode, text }) => {
+      if (game.mode !== mode || !MODES.includes(mode)) return '请先进入对应的猜词游戏';
+      if (game.round && !game.round.finished) return '当前正在猜词';
+      if (typeof text !== 'string' || !text.trim()) return '请输入聊天内容';
+      if (text.length > 300) return '发言最多 300 个字符';
+      game.messages.push({ id: randomUUID(), nickname: person.nickname, text: text.trim() });
+      if (game.messages.length > 150) game.messages.shift();
+    }));
     socket.on('party_message', handle((room, game, person, { text }) => {
       const round = game.round;
       if (!round.roster.includes(person.id)) return '请等待下一轮';
@@ -316,8 +323,8 @@ export function createPartyGames(io, findClient) {
         round.winners.push({ id: person.id, nickname: person.nickname, points });
         message.points = points;
       }
-      round.guesses.push(message);
-      if (round.guesses.length > 150) round.guesses.shift();
+      game.messages.push(message);
+      if (game.messages.length > 150) game.messages.shift();
       if (round.winners.length === round.roster.length - 1) finish(room, game, round);
       else publish(room);
     }, { live: true, broadcast: false }));

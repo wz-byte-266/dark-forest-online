@@ -330,9 +330,14 @@ export default function PartyGames({
   }, [round?.id, round?.finished]);
 
   const isPresenter = self.id === round?.presenterId;
-  const live = Boolean(round && !round.finished && seconds > 0 && connected);
+  const roundInProgress = Boolean(round && !round.finished);
+  const live = roundInProgress && seconds > 0 && connected;
   const online = members.filter((member) => member.connected).length;
   const post = (text, done) => send('party_message', { roundId: round.id, text }, done);
+  const postPublicMessage = (text, done) => {
+    if (roundInProgress) post(text, done);
+    else send('party_word_chat', { mode, text }, done);
+  };
 
   return (
     <main className="df-app-bg party-shell" style={{
@@ -416,15 +421,16 @@ export default function PartyGames({
                 <p className="party-muted">满 2 人后自动开始下一轮</p>
               )}
             </section>
-            <section className="party-guesses party-glass" aria-label="猜词发言区">
+            <section className="party-guesses party-glass" aria-label="公屏">
               <div className="party-stage-heading">
-                <h2>猜词发言</h2>
+                <h2>公屏</h2>
                 {round && <span>{round.winners.length} / {round.guessers.length} 人猜中</span>}
               </div>
-              <Messages entries={round?.guesses ?? []} placeholder="等待玩家猜词" />
-              <ChatForm key={round?.id ?? 'waiting'} onSubmit={post}
-                disabled={!live || !round?.guessers.includes(self.id)}
-                placeholder={isPresenter ? '本轮由你出题' : live && !round?.guessers.includes(self.id) ? '下一轮可参与猜词' : '猜词时只输入答案'} />
+              <Messages entries={party.wordMessages ?? []} placeholder={roundInProgress ? '等待玩家猜词' : '暂无聊天消息'} />
+              <ChatForm key={roundInProgress ? round.id : mode} onSubmit={postPublicMessage}
+                disabled={!connected || (roundInProgress && (!live || !round.guessers.includes(self.id)))}
+                placeholder={!roundInProgress ? '输入聊天内容' : isPresenter ? '本轮由你出题'
+                  : !round.guessers.includes(self.id) ? '下一轮可参与猜词' : '猜词时只输入答案'} />
             </section>
           </div>
         </div>
