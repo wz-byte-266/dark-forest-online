@@ -602,7 +602,6 @@ export default function StatsModal({
                     const equipped = equippedCosmetics[item.type] === item.id;
                     const owned = (isHost && item.type === 'theme') ||
                       shopData.profile.unlockedCosmetics.includes(item.id);
-                    const isTestWallpaper = item.id === 'theme_video_test';
                     return (
                       <article key={item.id} className="flex flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-950/70">
                         {item.type === 'theme' ? (
@@ -637,7 +636,7 @@ export default function StatsModal({
                           <div className="flex items-center justify-between gap-2">
                             <h3 className="text-base font-bold text-slate-100">{item.name}</h3>
                             <span className="shrink-0 text-xs text-violet-200">
-                              {equipped ? '使用中' : owned ? '已拥有' : item.price === 0 && !isTestWallpaper ? '免费' : `${item.price} 积分`}
+                              {equipped ? '使用中' : owned ? '已拥有' : item.price === 0 ? '免费' : `${item.price} 积分`}
                             </span>
                           </div>
                           {item.description && <p className="flex-1 text-xs leading-relaxed text-slate-400">{item.description}</p>}
@@ -672,7 +671,7 @@ export default function StatsModal({
                                 className="flex min-h-9 items-center gap-1.5 rounded-lg bg-violet-700 px-3 text-xs font-semibold text-white hover:bg-violet-600 disabled:opacity-50 cursor-pointer"
                               >
                                 <Check className="size-3.5" />
-                                {shopActionLoading === item.id ? '处理中…' : owned ? '装备' : isTestWallpaper ? `${item.price} 积分兑换并装备` : item.price === 0 ? '免费领取并装备' : '购买并装备'}
+                                {shopActionLoading === item.id ? '处理中…' : owned ? '装备' : item.price === 0 ? '免费领取并装备' : '购买并装备'}
                               </button>
                             )}
                           </div>
