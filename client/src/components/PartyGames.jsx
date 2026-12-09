@@ -156,6 +156,11 @@ function DrawingBoard({ roundId, canDraw, timerStarted, send }) {
               flush();
               send('party_undo', { roundId });
             }}><Undo2 size={17} /></button>
+          <button type="button" disabled={!timerStarted} onClick={() => {
+            flush();
+            stroke.current = null;
+            send('party_clear_board', { roundId });
+          }}>清空画布</button>
           {timerStarted && <button type="button" onClick={() => {
             flush();
             send('party_finish_draw_round', { roundId });

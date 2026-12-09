@@ -439,6 +439,13 @@ export function createPartyGames(io, findClient) {
       round.segmentCount -= removed.segments.length;
       board(room, game, 'party_board_reset', { roundId: round.id, strokes: round.strokes });
     }, { live: true, broadcast: false }));
+    socket.on('party_clear_board', handle((room, game, person) => {
+      const round = game.round;
+      if (game.mode !== 'draw' || round.presenterId !== person.id) return '仅画手可清空画布';
+      round.strokes = [];
+      round.segmentCount = 0;
+      board(room, game, 'party_board_reset', { roundId: round.id, strokes: round.strokes });
+    }, { live: true, broadcast: false }));
   }
 
   function disconnect(room, person) {
