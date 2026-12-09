@@ -370,10 +370,14 @@ export function createPartyGames(io, findClient) {
     }, { broadcast: false }));
     socket.on('party_word_chat', handle((_room, game, person, { mode, text }) => {
       if (game.mode !== mode || !MODES.includes(mode)) return '请先进入对应的猜词游戏';
-      if (game.round && !game.round.finished) return '当前正在猜词';
       if (typeof text !== 'string' || !text.trim()) return '请输入聊天内容';
       if (text.length > 300) return '发言最多 300 个字符';
-      game.messages.push({ id: randomUUID(), nickname: person.nickname, text: text.trim() });
+      const round = game.round;
+      const clean = text.trim();
+      const message = round && !round.finished
+        ? clean.replaceAll(round.answer, '*'.repeat(round.answerLength))
+        : clean;
+      game.messages.push({ id: randomUUID(), nickname: person.nickname, text: message });
       if (game.messages.length > 150) game.messages.shift();
     }));
     socket.on('party_message', handle((room, game, person, { text }) => {

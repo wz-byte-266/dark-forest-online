@@ -374,10 +374,11 @@ export default function PartyGames({
   const timerStarted = roundDeadline != null;
   const seconds = countdown?.roundId === roundId ? countdown?.seconds : Math.ceil(remainingMs / 1000);
   const live = roundInProgress && (!timerStarted || seconds > 0) && connected;
+  const canGuess = live && timerStarted && round.guessers.includes(self.id);
   const online = members.filter((member) => member.connected).length;
   const post = (text, done) => send('party_message', { roundId: round.id, text }, done);
   const postPublicMessage = (text, done) => {
-    if (roundInProgress) post(text, done);
+    if (canGuess) post(text, done);
     else send('party_word_chat', { mode, text }, done);
   };
 
@@ -478,12 +479,9 @@ export default function PartyGames({
                 <h2>公屏</h2>
                 {round && <span>{round.winners.length} / {round.guessers.length} 人猜中</span>}
               </div>
-              <Messages entries={party.wordMessages ?? []} placeholder={roundInProgress ? '等待玩家猜词' : '暂无聊天消息'} />
-              <ChatForm key={roundInProgress ? round.id : mode} onSubmit={postPublicMessage}
-                disabled={!connected || (roundInProgress && (!live || !timerStarted || !round.guessers.includes(self.id)))}
-                placeholder={!roundInProgress ? '输入聊天内容' : isPresenter ? '本轮由你出题'
-                  : !round.guessers.includes(self.id) ? '下一轮可参与猜词'
-                    : !timerStarted ? '等待出题后开始猜词' : '猜词时只输入答案'} />
+              <Messages entries={party.wordMessages ?? []} placeholder="暂无聊天消息" />
+              <ChatForm key={mode} onSubmit={postPublicMessage} disabled={!connected}
+                placeholder={canGuess ? '输入聊天内容或答案' : '输入聊天内容'} />
             </section>
           </div>
         </div>
