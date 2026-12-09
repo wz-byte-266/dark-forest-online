@@ -123,9 +123,9 @@ export default function NumberBomb({ party, self, connected, isHost, send }) {
             <p>每人 {round.stake} 积分 · {players.filter(({ paid }) => paid).length} 人已报名</p>
             {isSetter && <div><button type="button" disabled={!connected || !players.some(({ paid, connected }) => paid && connected)}
               onClick={() => act('launch')}>结束报名并开始猜数</button></div>}
-            {me && !isSetter && (me.paid ? <p>已支付，等待开始猜数</p> : <div>
-              <button type="button" disabled={!connected || balance < round.stake} onClick={() => act('pay')}>
-                {balance < round.stake ? '积分不足' : `支付 ${round.stake} 积分参与`}
+            {me && !isSetter && (me.paid ? <p>已报名，等待开始猜数</p> : <div>
+              <button type="button" disabled={!connected || (!isHost && balance < round.stake)} onClick={() => act('pay')}>
+                {!isHost && balance < round.stake ? '积分不足' : `支付 ${round.stake} 积分参与`}
               </button>
             </div>)}
           </>}

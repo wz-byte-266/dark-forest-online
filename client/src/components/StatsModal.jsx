@@ -544,7 +544,7 @@ export default function StatsModal({
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-slate-950/70 px-3.5 py-2.5">
                 <div className="flex items-center gap-2.5 text-xs">
                   <span className="rounded-lg bg-amber-500/15 border border-amber-400/30 px-2 py-1 font-bold text-amber-300">
-                    ✨ 积分余额：{shopData?.profile?.points ?? '—'}
+                    ✨ 积分余额：{isHost ? '∞' : shopData?.profile?.points ?? '—'}
                   </span>
                   <span className="text-slate-400">
                     当前账号：

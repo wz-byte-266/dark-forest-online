@@ -47,7 +47,7 @@ export function startBomb(game, roster, hostId, variant) {
     .map(({ id, nickname }) => ({ id, nickname }));
   game.bomb = {
     id: randomUUID(),
-    variant, players, index: 0, round: makeRound(players, 0),
+    variant, players, hostId, index: 0, round: makeRound(players, 0),
     pool: 0, deposits: new Map(), scores: new Map(), results: null, lastHit: null,
   };
 }
@@ -100,7 +100,7 @@ function settle(match, scores) {
   })) return SAVE_ERROR;
   match.scores = scores;
   match.results = results;
-  match.refunded = !hasContribution && match.pool > 0;
+  match.refunded = !hasContribution && match.deposits.size > 0;
 }
 
 export function endBomb(match) {
@@ -115,6 +115,7 @@ export function playBomb(game, person, online, action, { roundId, number, low, h
   if (match.results || roundId !== round.id) return '当前小回合已结束';
   if (!players.some((player) => player.id === id)) return '请等待下一大局';
   const isSetter = id === round.setterId;
+  const isHost = id === match.hostId;
 
   if (action === 'set') {
     if (!isSetter || round.phase !== 'setup') return '当前无法设置数字';
@@ -134,12 +135,15 @@ export function playBomb(game, person, online, action, { roundId, number, low, h
 
   if (action === 'pay') {
     if (isSetter || round.phase !== 'enroll' || round.paid.has(id)) return '当前无法支付参与积分';
-    if (!Number.isSafeInteger(match.pool + round.stake)) return '积分池已达上限';
-    const result = adjustPlayerPoints(nickname, -round.stake, { bombId: match.id });
-    if (result.error) return result.error;
+    const nextPool = match.pool + round.stake;
+    if (!Number.isSafeInteger(nextPool)) return '积分池已达上限';
+    if (!isHost) {
+      const result = adjustPlayerPoints(nickname, -round.stake, { bombId: match.id });
+      if (result.error) return result.error;
+      match.deposits.set(id, (match.deposits.get(id) ?? 0) + round.stake);
+    }
+    match.pool = nextPool;
     round.paid.add(id);
-    match.pool += round.stake;
-    match.deposits.set(id, (match.deposits.get(id) ?? 0) + round.stake);
     return;
   }
 
