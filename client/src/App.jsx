@@ -17,6 +17,10 @@ import ChatDrawer from './components/ChatDrawer';
 import DanmakuLayer from './components/DanmakuLayer';
 import MusicPlayer from './components/MusicPlayer';
 import StatsModal from './components/StatsModal';
+import videoWallpaper from './assets/theme-backgrounds/video-test.mp4';
+import videoWallpaperPoster from './assets/theme-backgrounds/video-test.jpg';
+import portraitWallpaper from './assets/theme-backgrounds/video-test-portrait.mp4';
+import portraitWallpaperPoster from './assets/theme-backgrounds/video-test-portrait.jpg';
 import BlurSettings, { BLUR_AREAS, loadBlurSettings, saveBlurSettings } from './components/BlurSettings';
 import { loadCosmetics, loadQianPortrait, normalizeCosmetics, saveCosmetics, saveQianPortrait } from './cosmetics';
 import {
@@ -35,6 +39,41 @@ import {
   PeaceResponseModal,
   AllianceManageModal,
 } from './components/Modals';
+
+function VideoWallpaper() {
+  const [orientation, setOrientation] = useState(null);
+
+  useEffect(() => {
+    const portrait = window.matchMedia('(orientation: portrait)');
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setOrientation(reducedMotion.matches ? null : portrait.matches ? 'portrait' : 'landscape');
+    portrait.addEventListener('change', update);
+    reducedMotion.addEventListener('change', update);
+    update();
+    return () => {
+      portrait.removeEventListener('change', update);
+      reducedMotion.removeEventListener('change', update);
+    };
+  }, []);
+
+  if (!orientation) return null;
+  const isPortrait = orientation === 'portrait';
+
+  return (
+    <video
+      key={orientation}
+      className="df-video-wallpaper"
+      src={isPortrait ? portraitWallpaper : videoWallpaper}
+      poster={isPortrait ? portraitWallpaperPoster : videoWallpaperPoster}
+      autoPlay
+      muted
+      loop
+      playsInline
+      aria-hidden="true"
+      onError={(event) => { event.currentTarget.hidden = true; }}
+    />
+  );
+}
 
 export default function App() {
   const [gameState, setGameState] = useState(null);
@@ -68,6 +107,7 @@ export default function App() {
   const equippedCosmetics = cosmeticsProfile.equippedCosmetics;
   const [previewCosmetics, setPreviewCosmetics] = useState(null);
   const activeCosmetics = previewCosmetics || equippedCosmetics;
+  const wallpaper = activeCosmetics.theme === 'theme_video_test' && <VideoWallpaper />;
   const [showBlurSettings, setShowBlurSettings] = useState(false);
   const [blurSettings, setBlurSettings] = useState(loadBlurSettings);
   const blurValues = Object.fromEntries(BLUR_AREAS.map(({ id, defaultBlur, shatteredBlur }) => [
@@ -326,23 +366,26 @@ export default function App() {
 
   if (!gameState) {
     return (
-      <JoinScreen
-        initialNickname={joinedCredsRef.current?.nickname || cosmeticsProfile.nickname}
-        onJoin={handleJoin}
-        error={joinError}
-        pendingApproval={pendingApproval}
-        equippedCosmetics={equippedCosmetics}
-        qianPortrait={qianPortrait}
-        onQianPortraitChange={setQianPortrait}
-        onPreviewCosmetics={setPreviewCosmetics}
-        onCosmeticsChanged={handleCosmeticsChanged}
-        onCancelApproval={() => {
-          joinedCredsRef.current = null;
-          clearJoinedCreds();
-          socket.emit('cancel_join_request');
-          setPendingApproval(false);
-        }}
-      />
+      <>
+        {wallpaper}
+        <JoinScreen
+          initialNickname={joinedCredsRef.current?.nickname || cosmeticsProfile.nickname}
+          onJoin={handleJoin}
+          error={joinError}
+          pendingApproval={pendingApproval}
+          equippedCosmetics={equippedCosmetics}
+          qianPortrait={qianPortrait}
+          onQianPortraitChange={setQianPortrait}
+          onPreviewCosmetics={setPreviewCosmetics}
+          onCosmeticsChanged={handleCosmeticsChanged}
+          onCancelApproval={() => {
+            joinedCredsRef.current = null;
+            clearJoinedCreds();
+            socket.emit('cancel_join_request');
+            setPendingApproval(false);
+          }}
+        />
+      </>
     );
   }
 
@@ -438,6 +481,7 @@ export default function App() {
         '--df-chat-blur': `${blurValues.chat}px`,
       }}
     >
+      {wallpaper}
       {showBlurSettings && (
         <BlurSettings
           values={blurValues}

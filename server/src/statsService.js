@@ -190,6 +190,13 @@ export const DEFAULT_EQUIPPED_COSMETICS = {
 
 export const COSMETICS_CATALOG = [
   {
+    id: 'theme_video_test',
+    type: 'theme',
+    name: '测试动态壁纸',
+    description: '横竖屏适配，静音循环播放。',
+    price: 0,
+  },
+  {
     id: 'theme_mihu',
     type: 'theme',
     name: '迷糊',
