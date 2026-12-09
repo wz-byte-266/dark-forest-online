@@ -159,7 +159,7 @@ export function createPartyGames(io, findClient) {
       if (!member.connected) game.ids.delete(member.id);
     }
     const correct = round.winners.length;
-    round.presenterPoints = correct === round.roster.length - 1 ? 0 : correct * 2;
+    round.presenterPoints = correct === round.roster.length - 1 ? 0 : correct;
     function settle() {
       if (round.presenterPoints) {
         const presenter = [room.host, ...room.players, ...room.spectators]
@@ -398,7 +398,7 @@ export function createPartyGames(io, findClient) {
       }
       if (round.deadline === null) return '请等待出题者开始后再猜词';
       if (clean === round.answer && !round.winners.some((winner) => winner.id === person.id)) {
-        const points = [10, 8, 6, 4, 2][round.winners.length] ?? 1;
+        const points = 1;
         const result = adjustPlayerPoints(person.nickname, points, { earned: true });
         if (result.error) return result.error;
         round.winners.push({ id: person.id, nickname: person.nickname, points });
