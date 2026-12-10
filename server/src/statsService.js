@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { randomInt } from 'node:crypto';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -190,6 +191,36 @@ export const DEFAULT_EQUIPPED_COSMETICS = {
 
 export const COSMETICS_CATALOG = [
   {
+    id: 'theme_crow_and_church',
+    type: 'theme',
+    name: '鸦与教堂',
+    limited: true,
+  },
+  {
+    id: 'theme_you_in_the_crowd',
+    type: 'theme',
+    name: '人群中的你',
+    limited: true,
+  },
+  {
+    id: 'theme_lan_zhi_wo_chun',
+    type: 'theme',
+    name: '兰枝卧春',
+    limited: true,
+  },
+  {
+    id: 'theme_zhi_fei_ji',
+    type: 'theme',
+    name: '纸飞机',
+    limited: true,
+  },
+  {
+    id: 'theme_jian_guo_lu_hua',
+    type: 'theme',
+    name: '剑过芦花',
+    limited: true,
+  },
+  {
     id: 'theme_huang_hun_zai_jian',
     type: 'theme',
     name: '黄昏与最后一次再见',
@@ -359,6 +390,33 @@ export const COSMETICS_CATALOG = [
 ];
 
 const COSMETIC_BY_ID = new Map(COSMETICS_CATALOG.map((item) => [item.id, item]));
+const THEME_POOL = COSMETICS_CATALOG.filter((item) =>
+  item.type === 'theme' && !item.limited && item.id !== DEFAULT_EQUIPPED_COSMETICS.theme);
+const LIMITED_THEMES = COSMETICS_CATALOG.filter((item) => item.type === 'theme' && item.limited);
+const THEME_DRAW_COST = 1;
+const THEME_DRAW_COUNTS = [1, 10];
+const THEME_HISTORY_LIMIT = 50;
+const PERMANENT_PITY = { hardPity: 65, softPity: 51, increase: 65 };
+const LIMITED_PITY = { hardPity: 90, softPity: 81, increase: 600 };
+
+function themeDropChance(drawNumber, pity) {
+  if (drawNumber >= pity.hardPity) return 10000;
+  return 50 + Math.max(0, drawNumber - pity.softPity + 1) * pity.increase;
+}
+
+function buildThemePoolProfile(saved, pity = PERMANENT_PITY) {
+  const misses = saved?.misses ?? 0;
+  const history = saved?.history ?? [];
+  return {
+    targetId: saved?.targetId ?? '',
+    misses,
+    guaranteed: saved?.guaranteed ?? false,
+    vouchers: saved?.vouchers ?? 0,
+    nextDropPercent: themeDropChance(misses + 1, pity) / 100,
+    lastHit: saved?.lastHit ?? history.findLast((batch) => batch.hits.length)?.hits.at(-1) ?? null,
+    history: history.slice(-THEME_HISTORY_LIMIT),
+  };
+}
 
 function createInitialData() {
   return {
@@ -784,6 +842,8 @@ function buildPlayerShopProfile(cleanName, rec) {
       nickname: cleanName,
       points: 0,
       totalPointsEarned: 0,
+      themePool: buildThemePoolProfile(),
+      limitedThemePool: buildThemePoolProfile(null, LIMITED_PITY),
       unlockedCosmetics: [...Object.values(DEFAULT_EQUIPPED_COSMETICS)],
       equippedCosmetics: { ...DEFAULT_EQUIPPED_COSMETICS },
     };
@@ -793,6 +853,8 @@ function buildPlayerShopProfile(cleanName, rec) {
     nickname: rec.nickname || cleanName,
     points: rec.points || 0,
     totalPointsEarned: rec.totalPointsEarned || 0,
+    themePool: buildThemePoolProfile(rec.themePool),
+    limitedThemePool: buildThemePoolProfile(rec.limitedThemePool, LIMITED_PITY),
     unlockedCosmetics: [...rec.unlockedCosmetics],
     equippedCosmetics: { ...rec.equippedCosmetics },
   };
@@ -804,6 +866,20 @@ export function getShopData(nickname = '') {
   const rec = key ? store.players[key] : null;
   return {
     catalog: COSMETICS_CATALOG,
+    themePool: {
+      itemIds: THEME_POOL.map((item) => item.id),
+      cost: THEME_DRAW_COST,
+      drawCounts: THEME_DRAW_COUNTS,
+      softPity: PERMANENT_PITY.softPity,
+      hardPity: PERMANENT_PITY.hardPity,
+    },
+    limitedThemePool: {
+      itemIds: LIMITED_THEMES.map((item) => item.id),
+      cost: THEME_DRAW_COST,
+      drawCounts: THEME_DRAW_COUNTS,
+      softPity: LIMITED_PITY.softPity,
+      hardPity: LIMITED_PITY.hardPity,
+    },
     pointsConfig: POINTS_CONFIG,
     profile: buildPlayerShopProfile(cleanName, rec),
   };
@@ -820,6 +896,7 @@ export function buyCosmetic(nickname, itemId) {
 
   const item = COSMETIC_BY_ID.get(itemId);
   if (!item) return { error: '商品不存在' };
+  if (item.limited || THEME_POOL.includes(item)) return { error: '请在对应的壁纸卡池获取该装扮' };
 
   const rec = getOrCreatePlayerRecord(cleanName);
   if (rec.unlockedCosmetics.includes(item.id)) {
@@ -840,6 +917,70 @@ export function buyCosmetic(nickname, itemId) {
   return {
     ok: true,
     item,
+    profile: buildPlayerShopProfile(cleanName, updated),
+  };
+}
+
+export function drawTheme(nickname, targetId, count = 1, poolId = 'permanent') {
+  const cleanName = typeof nickname === 'string' ? nickname.trim() : '';
+  if (!cleanName) return { error: '请先输入玩家昵称' };
+  const target = COSMETIC_BY_ID.get(targetId);
+  if (poolId !== 'permanent' && poolId !== 'limited') return { error: '壁纸卡池不存在' };
+  const limited = poolId === 'limited';
+  const targets = limited ? LIMITED_THEMES : THEME_POOL;
+  if (!targets.includes(target)) {
+    return { error: '请选择当前卡池中的目标壁纸' };
+  }
+  const poolKey = limited ? 'limitedThemePool' : 'themePool';
+  const pity = limited ? LIMITED_PITY : PERMANENT_PITY;
+  if (!THEME_DRAW_COUNTS.includes(count)) return { error: '请选择单抽或十连' };
+  const cost = THEME_DRAW_COST * count;
+  if (getPointsBalance(cleanName) < cost) return { error: `积分不足，需要 ${cost} 积分` };
+
+  const rec = getOrCreatePlayerRecord(cleanName);
+  const poolProfile = buildThemePoolProfile(rec[poolKey], pity);
+  const { history, lastHit } = poolProfile;
+  let { misses, guaranteed, vouchers } = poolProfile;
+  const unlocked = new Set(rec.unlockedCosmetics);
+  const otherThemes = THEME_POOL.filter((theme) => theme.id !== targetId);
+  const hits = [];
+  for (let draw = 1; draw <= count; draw += 1) {
+    misses += 1;
+    if (randomInt(10000) >= themeDropChance(misses, pity)) continue;
+
+    const item = guaranteed || randomInt(2) === 0
+      ? target
+      : otherThemes[randomInt(otherThemes.length)];
+    const duplicate = unlocked.has(item.id);
+    hits.push({ draw, itemId: item.id, duplicate, pity: misses, guaranteed });
+    unlocked.add(item.id);
+    vouchers += Number(duplicate);
+    misses = 0;
+    guaranteed = item.id !== targetId;
+  }
+  const batch = { time: Date.now(), targetId, count, hits, misses, guaranteed };
+  const updated = {
+    ...rec,
+    points: rec.points - cost,
+    unlockedCosmetics: [...unlocked],
+    [poolKey]: {
+      targetId,
+      misses,
+      guaranteed,
+      vouchers,
+      lastHit: hits.at(-1) ?? lastHit,
+      history: [...history, batch].slice(-THEME_HISTORY_LIMIT),
+    },
+  };
+  if (!persistShopRecord(updated)) throw new Error('无法保存壁纸抽卡结果');
+  const firstHit = hits[0];
+  return {
+    ok: true,
+    batch,
+    ...(count === 1 && {
+      item: firstHit ? COSMETIC_BY_ID.get(firstHit.itemId) : null,
+      duplicate: firstHit?.duplicate ?? false,
+    }),
     profile: buildPlayerShopProfile(cleanName, updated),
   };
 }

@@ -68,6 +68,7 @@ import {
   getStatsOverview,
   getShopData,
   buyCosmetic,
+  drawTheme,
   equipCosmetic,
   adjustPlayerPoints,
   awardRoulettePoints,
@@ -120,6 +121,17 @@ app.post('/api/shop/buy', (req, res) => {
     res.json(result);
   } catch (err) {
     res.status(500).json({ ok: false, error: '购买装扮失败' });
+  }
+});
+
+app.post('/api/shop/theme-draw', (req, res) => {
+  try {
+    const { nickname, targetId, count, poolId } = req.body || {};
+    const result = drawTheme(nickname, targetId, count, poolId);
+    if (result.error) return res.status(400).json({ ok: false, error: result.error });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ ok: false, error: '壁纸抽卡失败' });
   }
 });
 

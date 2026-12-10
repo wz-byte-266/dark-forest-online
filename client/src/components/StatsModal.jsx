@@ -42,7 +42,8 @@ const RARITY_STYLES = {
 };
 
 const SHOP_CATEGORIES = [
-  { id: 'theme', label: '界面美化', icon: Palette },
+  { id: 'theme', label: '壁纸常驻池', icon: Palette },
+  { id: 'limited', label: '壁纸限定池', icon: Palette },
   { id: 'card', label: '手牌美化', icon: Layers },
   { id: 'profile', label: '玩家名片美化', icon: User },
 ];
@@ -59,6 +60,20 @@ function formatTime(ts) {
   } catch {
     return '';
   }
+}
+
+function WallpaperCover({ itemId, className }) {
+  return (
+    <div className={`df-theme-cover ${className}`} data-art={itemId} aria-hidden="true">
+      {itemId === 'theme_macaron_day' && (
+        <div className="df-macaron-cover-map">
+          <span />
+          <span />
+          <span />
+        </div>
+      )}
+    </div>
+  );
 }
 
 export default function StatsModal({
@@ -83,6 +98,7 @@ export default function StatsModal({
   const [shopData, setShopData] = useState(null);
   const [shopLoading, setShopLoading] = useState(false);
   const [shopFilter, setShopFilter] = useState('theme');
+  const [themeSelections, setThemeSelections] = useState({});
   const [shopActionLoading, setShopActionLoading] = useState('');
   const [shopFeedback, setShopFeedback] = useState({ type: '', text: '' });
   const [previewOverride, setPreviewOverride] = useState({ theme: null, card: null });
@@ -168,6 +184,34 @@ export default function StatsModal({
     if (!data?.leaderboard?.length) return null;
     return data.leaderboard.find((p) => p.key === selectedPlayerKey) || data.leaderboard[0];
   }, [data, selectedPlayerKey]);
+
+  const handleDrawTheme = async (count) => {
+    setShopActionLoading(`theme-draw-${count}`);
+    setShopFeedback({ type: '', text: '' });
+    try {
+      const res = await fetch('/api/shop/theme-draw', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nickname: currentNickname.trim(), targetId, count, poolId: isLimitedPool ? 'limited' : 'permanent' }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || '抽卡失败');
+      setShopData((prev) => (prev ? { ...prev, profile: json.profile } : prev));
+      const completedCount = json.batch?.count ?? 1;
+      const hits = json.batch?.hits ?? (json.item ? [{ itemId: json.item.id, duplicate: json.duplicate }] : []);
+      const resultText = hits.length
+        ? hits.map((hit) => `抽到「${themeName(hit.itemId)}」${hit.duplicate ? '（兑换券 +1）' : ''}`).join(' · ')
+        : `本次未抽到壁纸，保底进度 +${completedCount}`;
+      setShopFeedback({
+        type: 'success',
+        text: completedCount === count ? resultText : `服务端实际完成 ${completedCount} 抽 · ${resultText}`,
+      });
+    } catch (err) {
+      setShopFeedback({ type: 'error', text: err.message || '抽卡失败' });
+    } finally {
+      setShopActionLoading('');
+    }
+  };
 
   const handleBuyItem = async (item) => {
     if (!currentNickname.trim()) {
@@ -273,7 +317,25 @@ export default function StatsModal({
   const lowerCurrent = (currentNickname || '').trim().toLowerCase();
   const catalog = shopData?.catalog || [];
   const defaultProfile = catalog.find((item) => item.id === 'profile_default');
-  const shopItems = catalog.filter((item) => item.type === shopFilter && item !== defaultProfile);
+  const isLimitedPool = shopFilter === 'limited';
+  const isWallpaperPool = shopFilter === 'theme' || isLimitedPool;
+  const shopItems = catalog.filter((item) => (isLimitedPool
+    ? item.type === 'theme' && item.limited
+    : item.type === shopFilter && !item.limited && item !== defaultProfile)
+    && (!isWallpaperPool || shopData.profile.unlockedCosmetics.includes(item.id)));
+  const poolKey = isLimitedPool ? 'limitedThemePool' : 'themePool';
+  const pool = shopData?.[poolKey];
+  const poolProfile = shopData?.profile[poolKey];
+  const selectionKey = `${poolKey}:${lowerCurrent}`;
+  const selectedThemeId = themeSelections[selectionKey] ?? poolProfile?.targetId;
+  const targetId = !pool?.itemIds.includes(selectedThemeId)
+    ? pool?.itemIds[0]
+    : selectedThemeId;
+  const targetTheme = catalog.find((item) => item.id === targetId);
+  const vouchers = (shopData?.profile.themePool?.vouchers ?? 0) + (shopData?.profile.limitedThemePool?.vouchers ?? 0);
+  const history = poolProfile?.history ?? [];
+  const lastHit = poolProfile?.lastHit ?? history.findLast((batch) => batch.hits.length)?.hits.at(-1);
+  const themeName = (id) => catalog.find((item) => item.id === id)?.name ?? id;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm p-3 sm:p-4">
@@ -570,7 +632,7 @@ export default function StatsModal({
                     <Icon className="size-3.5" /> {label}
                   </button>
                 ))}
-                {shopFilter === 'profile' && !isHost && defaultProfile && equippedCosmetics.profile !== defaultProfile.id && (
+                {shopFilter === 'profile' && defaultProfile && equippedCosmetics.profile !== defaultProfile.id && (
                   <button
                     type="button"
                     disabled={Boolean(shopActionLoading)}
@@ -581,6 +643,97 @@ export default function StatsModal({
                   </button>
                 )}
               </div>
+              {isWallpaperPool && pool && poolProfile && !shopLoading && (
+                <section className="space-y-3 rounded-xl border border-violet-500/40 bg-violet-950/30 p-4 text-sm text-slate-200">
+                  {targetTheme && (
+                    <div className="relative isolate overflow-hidden rounded-lg">
+                      <WallpaperCover itemId={targetTheme.id} className="aspect-[16/8]" />
+                      <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-t from-slate-950 via-slate-950/75 to-transparent px-3 pb-3 pt-8">
+                        <h3 className="text-lg font-bold text-white">{targetTheme.name}</h3>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => togglePreviewItem(targetTheme)}
+                            className="flex min-h-9 items-center gap-1.5 rounded-lg border border-violet-300/50 bg-slate-950/75 px-3 text-xs font-semibold text-white hover:bg-violet-800 cursor-pointer"
+                          >
+                            <Eye className="size-3.5" /> 预览
+                          </button>
+                          {isHost && equippedCosmetics.theme !== targetTheme.id && (
+                            <button
+                              type="button"
+                              onClick={() => handleEquipItem(targetTheme)}
+                              className="min-h-9 rounded-lg bg-violet-700 px-3 text-xs font-semibold text-white hover:bg-violet-600 cursor-pointer"
+                            >
+                              装备
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-end gap-3">
+                    {pool.itemIds.length > 1 && <label className="flex flex-1 flex-col gap-1">
+                      目标壁纸
+                      <select
+                        value={targetId}
+                        disabled={Boolean(shopActionLoading)}
+                        onChange={(event) => setThemeSelections({ ...themeSelections, [selectionKey]: event.target.value })}
+                        className="min-h-9 rounded-lg border border-slate-600 bg-slate-950 px-2"
+                      >
+                        {catalog.filter((item) => pool.itemIds.includes(item.id)).map((item) => (
+                          <option key={item.id} value={item.id}>{item.name}</option>
+                        ))}
+                      </select>
+                    </label>}
+                    {!isHost && (pool.drawCounts ?? [1]).map((count) => (
+                      <button
+                        key={count}
+                        type="button"
+                        disabled={!lowerCurrent || !targetId || Boolean(shopActionLoading) || shopData.profile.points < pool.cost * count}
+                        onClick={() => handleDrawTheme(count)}
+                        className="min-h-9 rounded-lg bg-violet-700 px-4 font-semibold text-white hover:bg-violet-600 disabled:opacity-50 cursor-pointer"
+                      >
+                        {shopActionLoading === `theme-draw-${count}` ? '抽取中…' : `${count === 1 ? '单抽' : '十连'} · ${pool.cost * count} 积分`}
+                      </button>
+                    ))}
+                  </div>
+                  {!isHost && <>
+                  <p>
+                    {poolProfile.guaranteed ? '大保底 · 下次出壁纸必为目标' : '小保底 · 出壁纸时有 50% 概率为目标'}
+                    {' · '}保底进度 {poolProfile.misses}/{pool.hardPity} · 下抽出壁纸概率 {poolProfile.nextDropPercent}%
+                  </p>
+                  <p>
+                    {lastHit
+                      ? `上次出壁纸：第 ${lastHit.pity} 抽获得「${themeName(lastHit.itemId)}」（${lastHit.guaranteed ? '大保底' : '小保底'}阶段）`
+                      : '暂无可查的出壁纸记录'}
+                  </p>
+                  <p>兑换券 {vouchers} 张（暂不可使用）</p>
+                  <p className="text-xs leading-relaxed text-slate-400">
+                    第 {pool.softPity} 抽起逐抽提升出壁纸概率，第 {pool.hardPity} 抽必出壁纸。
+                    {isLimitedPool
+                      ? `小保底有 50% 概率随机抽到一款常驻池壁纸。歪卡后，下次出壁纸必为目标，从零开始最多 ${pool.hardPity * 2} 抽获得目标。切换目标保留保底进度。`
+                      : '抽到其他壁纸后，下次出壁纸必为目标。切换目标保留保底进度。'}
+                  </p>
+                  <details className="text-xs text-slate-300">
+                    <summary className="cursor-pointer font-semibold">抽卡记录（{history.length} 次操作）</summary>
+                    <ol className="mt-2 max-h-56 space-y-2 overflow-y-auto">
+                      {history.slice().reverse().map((batch, index) => (
+                        <li key={history.length - index} className="rounded-lg bg-slate-950/60 p-2">
+                          <p>{formatTime(batch.time)} · {batch.count === 1 ? '单抽' : '十连'} · 目标「{themeName(batch.targetId)}」</p>
+                          {batch.hits.length ? batch.hits.map((hit) => (
+                            <p key={hit.draw}>
+                              本轮第 {hit.draw} 抽获得「{themeName(hit.itemId)}」 · {hit.guaranteed ? '大保底' : '小保底'}阶段累计 {hit.pity} 抽
+                              {hit.duplicate && ' · 兑换券 +1'}
+                            </p>
+                          )) : <p>未抽到壁纸</p>}
+                          <p>抽后为{batch.guaranteed ? '大保底' : '小保底'} · 保底进度 {batch.misses}/{pool.hardPity}</p>
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
+                  </>}
+                </section>
+              )}
               {shopFeedback.text && (
                 <p role="status" className={shopFeedback.type === 'error' ? 'text-sm text-rose-300' : 'text-sm text-emerald-300'}>
                   {shopFeedback.text}
@@ -594,26 +747,17 @@ export default function StatsModal({
                 </button>
               ) : shopItems.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-slate-700 py-10 text-center text-sm text-slate-400">
-                  暂无可用装扮
+                  {isWallpaperPool ? '尚未获得此卡池的壁纸' : '暂无可用装扮'}
                 </p>
               ) : (
                 <div className="grid gap-3 sm:grid-cols-2">
                   {shopItems.map((item) => {
                     const equipped = equippedCosmetics[item.type] === item.id;
-                    const owned = (isHost && item.type === 'theme') ||
-                      shopData.profile.unlockedCosmetics.includes(item.id);
+                    const owned = isHost || shopData.profile.unlockedCosmetics.includes(item.id);
                     return (
                       <article key={item.id} className="flex flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-950/70">
                         {item.type === 'theme' ? (
-                          <div className="df-theme-cover aspect-[16/7]" data-art={item.id} aria-hidden="true">
-                            {item.id === 'theme_macaron_day' && (
-                              <div className="df-macaron-cover-map">
-                                <span />
-                                <span />
-                                <span />
-                              </div>
-                            )}
-                          </div>
+                          <WallpaperCover itemId={item.id} className="aspect-[16/7]" />
                         ) : (
                           <div className="df-theme-cover flex aspect-[16/7] items-center justify-center" aria-hidden="true">
                             {item.type === 'card' ? (
@@ -636,7 +780,7 @@ export default function StatsModal({
                           <div className="flex items-center justify-between gap-2">
                             <h3 className="text-base font-bold text-slate-100">{item.name}</h3>
                             <span className="shrink-0 text-xs text-violet-200">
-                              {equipped ? '使用中' : owned ? '已拥有' : item.price === 0 ? '免费' : `${item.price} 积分`}
+                              {equipped ? '使用中' : owned ? '已拥有' : item.limited ? '限定池' : item.type === 'theme' ? '常驻池' : item.price === 0 ? '免费' : `${item.price} 积分`}
                             </span>
                           </div>
                           {item.description && <p className="flex-1 text-xs leading-relaxed text-slate-400">{item.description}</p>}
@@ -663,7 +807,7 @@ export default function StatsModal({
                             >
                               <Eye className="size-3.5" /> 预览
                             </button>}
-                            {!equipped && (!isHost || item.type === 'theme') && (
+                            {!equipped && (owned || item.type !== 'theme') && (
                               <button
                                 type="button"
                                 disabled={Boolean(shopActionLoading)}
