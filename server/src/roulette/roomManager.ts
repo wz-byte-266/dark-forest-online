@@ -59,7 +59,6 @@ interface RoomRuntime {
   botTimers: NodeJS.Timeout[];
   pointsAwarded: Record<string, number> | null;
   pendingAwards: PlayerAward[] | null;
-  hostChipAdjustments: Map<string, number>;
 }
 
 export type AwardPoints = (awards: { nickname: string; points: number }[]) => boolean;
@@ -97,7 +96,6 @@ export class RoomManager {
         botTimers: [],
         pointsAwarded: null,
         pendingAwards: null,
-        hostChipAdjustments: new Map(),
       };
       this.addLog(room, 'system', `🎰 《轮盘·命运筹码》主大厅已开启，等待玩家与主持人入场。`);
       this.rooms.set(roomCode, room);
@@ -518,7 +516,6 @@ export class RoomManager {
     this.requireSavedPoints(room);
     const out = startGame(room.state);
     room.pointsAwarded = null;
-    room.hostChipAdjustments.clear();
     room.state = out.state;
     room.logs = [...out.logs];
     room.privateMessages.clear();
@@ -613,8 +610,6 @@ export class RoomManager {
     if (chipDelta !== 0 && Number.isFinite(chipDelta)) {
       const oldChips = target.chips;
       target.chips = Math.max(0, target.chips + Math.floor(chipDelta));
-      const priorAdjustment = room.hostChipAdjustments.get(target.id) ?? 0;
-      room.hostChipAdjustments.set(target.id, priorAdjustment + (target.chips - oldChips));
       if (target.chips > 0 && !target.alive) {
         target.alive = true;
         target.eliminatedRound = null;
@@ -1109,10 +1104,26 @@ export class RoomManager {
 
   private settlePoints(room: RoomRuntime) {
     if (room.state.phase !== 'finished' || room.pointsAwarded !== null) return true;
-    const awards = room.pendingAwards ??= room.state.players.filter((p) => !p.isBot).map((p) => {
-      const grantedChips = Math.max(0, room.hostChipAdjustments.get(p.id) ?? 0);
-      return { id: p.id, nickname: p.nickname, points: Math.max(0, p.chips - INITIAL_CHIPS - grantedChips) };
-    });
+    if (room.pendingAwards === null) {
+      const ranked = room.state.players.filter((p) => p.alive).sort((a, b) => b.chips - a.chips);
+      const pointsByPlayer = new Map<string, number>();
+      const prizes = [3, 1];
+      for (let first = 0; first < ranked.length && first < prizes.length;) {
+        let end = first + 1;
+        while (end < ranked.length && ranked[end].chips === ranked[first].chips) end++;
+        const pool = prizes.slice(first, end).reduce((total, prize) => total + prize, 0);
+        const share = Math.floor(pool / (end - first));
+        for (const player of ranked.slice(first, end)) pointsByPlayer.set(player.id, share);
+        first = end;
+      }
+      room.pendingAwards = room.state.players.filter((p) => !p.isBot).map((p) => ({
+        id: p.id,
+        nickname: p.nickname,
+        points: pointsByPlayer.get(p.id) ?? 0,
+      }));
+    }
+
+    const awards = room.pendingAwards;
     if (!this.awardPoints(awards.filter(({ points }) => points > 0))) return false;
     room.pointsAwarded = Object.fromEntries(awards.map(({ id, points }) => [id, points]));
     room.pendingAwards = null;

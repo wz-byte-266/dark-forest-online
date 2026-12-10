@@ -409,7 +409,7 @@ export default function PartyGames({
             <Sparkles /><strong>三体 · 黑暗森林</strong><span>星图策略与文明博弈</span>
           </button>
           <button className="party-glass" type="button" onClick={() => select('roulette')}>
-            <Coins /><strong>轮盘·命运筹码</strong><span>净赚筹码兑换积分</span>
+            <Coins /><strong>轮盘·命运筹码</strong><span>免费参加 · 前两名赢积分</span>
           </button>
           {Object.entries(TITLES).map(([id, title]) => (
             <button key={id} className="party-glass" type="button" disabled={!connected || (counts[id] ?? 0) >= 15}

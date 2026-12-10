@@ -204,12 +204,12 @@ export const GameOverModal: React.FC<{
             共进行 {room.round} 轮博弈，全员隐藏身份与最终筹码已公开
           </p>
           <p className="text-xs text-slate-600">
-            {room.pointsAwarded === null ? '积分暂未保存，系统将在下次同步时重试。' : '每净赚 1 枚筹码，获得 1 积分。'}
+            {room.pointsAwarded === null ? '积分暂未保存，系统将在下次同步时重试。' : '第 1 名得 3 积分，第 2 名得 1 积分。并列平分所占名次的奖励，向下取整。'}
           </p>
         </div>
 
         <div className="space-y-2">
-          {sorted.map((p, idx) => {
+          {sorted.map((p) => {
             const isWin = room.winnerIds.includes(p.id);
             return (
               <div
@@ -222,7 +222,7 @@ export const GameOverModal: React.FC<{
               >
                 <div className="flex items-center gap-2.5">
                   <span className="font-mono font-bold text-slate-600 w-4">
-                    #{idx + 1}
+                    #{sorted.findIndex((player) => player.alive === p.alive && player.chips === p.chips) + 1}
                   </span>
                   <div>
                     <div className="font-bold flex items-center gap-1">
@@ -239,8 +239,8 @@ export const GameOverModal: React.FC<{
                 </div>
                 <div className="text-right font-mono font-extrabold text-sm text-amber-900">
                   {p.chips ?? 0} 枚
-                  {room.pointsAwarded?.[p.id] !== undefined && (
-                    <div className="text-xs font-semibold">+{room.pointsAwarded[p.id]} 积分</div>
+                  {(room.pointsAwarded?.[p.id] ?? 0) > 0 && (
+                    <div className="text-xs font-semibold">+{room.pointsAwarded?.[p.id]} 积分</div>
                   )}
                 </div>
               </div>
