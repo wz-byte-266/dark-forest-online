@@ -7,8 +7,6 @@ import {
   Play,
   RotateCcw,
   Shield,
-  Sparkles,
-  Swords,
   Trash2,
   Trophy,
   UserCheck,
@@ -34,8 +32,8 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
 
   const [bidAmount, setBidAmount] = useState(0);
   const [highRollerAllIn, setHighRollerAllIn] = useState(false);
-  const [arbitratorCut, setArbitratorCut] = useState(false);
-  const [speculatorSiphon, setSpeculatorSiphon] = useState(false);
+  const [cutTarget, setCutTarget] = useState("");
+  const [siphonTarget, setSiphonTarget] = useState("");
   const [busy, setBusy] = useState(false);
 
   // Reset bidding inputs whenever entering a new round/bidding phase
@@ -43,8 +41,8 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
     if (room.phase === 'bidding') {
       setBidAmount(self?.submittedBid ?? 0);
       setHighRollerAllIn(room.myRoundSelection?.highRollerAllIn ?? false);
-      setArbitratorCut(room.myRoundSelection?.arbitratorCut ?? false);
-      setSpeculatorSiphon(room.myRoundSelection?.speculatorSiphon ?? false);
+      setCutTarget(room.myRoundSelection?.skillTargets?.arbitratorCut ?? "");
+      setSiphonTarget(room.myRoundSelection?.skillTargets?.speculatorSiphon ?? "");
     }
   }, [room.phase, room.round]);
 
@@ -222,8 +220,8 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
 
     const bidSkillChanged =
       highRollerAllIn !== (room.myRoundSelection?.highRollerAllIn ?? false) ||
-      arbitratorCut !== (room.myRoundSelection?.arbitratorCut ?? false) ||
-      speculatorSiphon !== (room.myRoundSelection?.speculatorSiphon ?? false);
+      cutTarget !== (room.myRoundSelection?.skillTargets?.arbitratorCut ?? "") ||
+      siphonTarget !== (room.myRoundSelection?.skillTargets?.speculatorSiphon ?? "");
 
     return (
       <div className="bg-surface border border-amber-500/40 rounded-2xl p-3.5 sm:p-4 space-y-4 gold-glow">
@@ -350,7 +348,7 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
           <div className="space-y-1.5 pb-3 border-b border-line">
             <div className="text-xs text-slate-700 flex items-center justify-between">
               <span>
-                🛡️ 选择本轮【看管】目标（每轮可用，不可连续两轮看管同一人，捕获偷盗者罚其 15 筹码给你）：
+                🛡️ 选择本轮【看管】目标（每轮可用，捕获偷盗者罚其 15 筹码给你）：
               </span>
               {room.myRoundSelection?.guardTargetId && (
                 <button
@@ -363,13 +361,11 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
             </div>
             <div className="flex flex-wrap gap-1.5">
               {aliveAll.map((target) => {
-                const isCooldown = target.id === self.lastGuardTargetId;
                 const isSelected = room.myRoundSelection?.guardTargetId === target.id;
                 return (
                   <button
                     key={target.id}
-                    disabled={busy || isCooldown}
-                    title={isCooldown ? '不可连续两轮看管同一人' : ''}
+                    disabled={busy}
                     onClick={() =>
                       run(() => emitAck('game:setGuard', { targetId: target.id }))
                     }
@@ -380,7 +376,6 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
                     } disabled:opacity-35`}
                   >
                     {target.seat}号 {target.nickname}
-                    {isCooldown ? ' (冷却)' : ''}
                   </button>
                 );
               })}
@@ -493,38 +488,33 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
               </>
             )}
 
-            {(self.role === 'arbitrator' || extraSkillUses > 0) && self.skills && (
-              <button
-                type="button"
-                aria-pressed={arbitratorCut}
-                disabled={busy || nativeUses('arbitrator_cut') + extraSkillUses <= 0}
-                onClick={() => setArbitratorCut((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${
-                  arbitratorCut
-                    ? 'bg-amber-500 text-zinc-950 border-amber-400'
-                    : 'bg-inset border-line text-slate-700'
-                } disabled:opacity-40`}
-              >
-                <Swords className="w-3.5 h-3.5" />
-                发动【平裁】强制扣除本轮收益者30%（{skillUsesLabel('arbitrator_cut')}）
-              </button>
-            )}
-
             {(self.role === 'speculator' || extraSkillUses > 0) && self.skills && (
-              <button
-                type="button"
-                aria-pressed={speculatorSiphon}
-                disabled={busy || nativeUses('speculator_siphon') + extraSkillUses <= 0}
-                onClick={() => setSpeculatorSiphon((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${
-                  speculatorSiphon
-                    ? 'bg-amber-500 text-zinc-950 border-amber-400'
-                    : 'bg-inset border-line text-slate-700'
-                } disabled:opacity-40`}
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                发动【截利】偷取30%效果筹码（{skillUsesLabel('speculator_siphon')}）
-              </button>
+              <>
+                <select
+                  aria-label="平裁目标"
+                  className="rounded-xl border border-line bg-inset px-3 py-1.5 text-xs"
+                  value={cutTarget}
+                  disabled={busy || nativeUses('arbitrator_cut') + extraSkillUses <= 0}
+                  onChange={(event) => setCutTarget(event.target.value)}
+                >
+                  <option value="">平裁 · 扣除30%收益（{skillUsesLabel('arbitrator_cut')}）</option>
+                  {aliveOthers.map((target) => (
+                    <option key={target.id} value={target.id}>{target.seat}号 {target.nickname}</option>
+                  ))}
+                </select>
+                <select
+                  aria-label="截利目标"
+                  className="rounded-xl border border-line bg-inset px-3 py-1.5 text-xs"
+                  value={siphonTarget}
+                  disabled={busy || nativeUses('speculator_siphon') + extraSkillUses <= 0}
+                  onChange={(event) => setSiphonTarget(event.target.value)}
+                >
+                  <option value="">截利 · 偷取30%效果筹码（{skillUsesLabel('speculator_siphon')}）</option>
+                  {aliveOthers.map((target) => (
+                    <option key={target.id} value={target.id}>{target.seat}号 {target.nickname}</option>
+                  ))}
+                </select>
+              </>
             )}
 
             <button
@@ -535,8 +525,12 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
                     amount: highRollerAllIn ? maxChips : bidAmount,
                     options: {
                       highRollerAllIn,
-                      arbitratorCut,
-                      speculatorSiphon,
+                      arbitratorCut: !!cutTarget,
+                      speculatorSiphon: !!siphonTarget,
+                      skillTargets: {
+                        arbitratorCut: cutTarget || undefined,
+                        speculatorSiphon: siphonTarget || undefined,
+                      },
                     },
                   })
                 )

@@ -73,7 +73,7 @@ export interface PlayerState {
 
   skills: SkillUses;
   extraSkillUses?: number;
-  marks: number; // 逆命者【厄难印记】
+  marks: number; // 逆命者【厄运印记】
 
   // Cooldown tracking: cannot target same player two rounds in a row
   lastStealTargetId: string | null;
@@ -86,6 +86,7 @@ export interface RoundActions {
   guardTargetId: string | null;
   peekedBy?: string[];
   probedBy?: Record<string, string[]>;
+  bidSkillTargets?: Record<string, { arbitratorCut?: string; speculatorSiphon?: string }>;
   bidSkillPlayers?: Partial<Record<"highRollerAllIn" | "arbitratorCut" | "speculatorSiphon", string[]>>;
   peekedThisRound: boolean;
   probedTargetIds: string[]; // 窥命师本轮探底过的玩家

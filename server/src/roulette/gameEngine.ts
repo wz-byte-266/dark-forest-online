@@ -210,7 +210,7 @@ type BidSkill = keyof typeof BID_SKILLS;
 const bidSkillKeys = Object.keys(BID_SKILLS) as BidSkill[];
 const BID_SKILL_ROLES = {
   highRollerAllIn: 'high_roller',
-  arbitratorCut: 'arbitrator',
+  arbitratorCut: 'speculator',
   speculatorSiphon: 'speculator',
 } as const;
 
@@ -360,9 +360,6 @@ export function setGuardTarget(
     throw new Error('仅存活的执筹官可指定【看管】目标');
   }
   if (targetId !== null) {
-    if (targetId === player.lastGuardTargetId) {
-      throw new Error('不可连续两轮看管同一人');
-    }
     const target = state.players.find((p) => p.id === targetId && p.alive);
     if (!target) throw new Error('目标玩家不存在或已淘汰');
   }
@@ -380,6 +377,7 @@ export interface BidSubmissionOptions {
   highRollerAllIn?: boolean;
   arbitratorCut?: boolean;
   speculatorSiphon?: boolean;
+  skillTargets?: { arbitratorCut?: string; speculatorSiphon?: string };
 }
 
 export function submitBid(
@@ -396,6 +394,18 @@ export function submitBid(
     ...state.roundActions,
     bidSkillPlayers: { ...state.roundActions.bidSkillPlayers },
   };
+  if (options.skillTargets !== undefined) {
+    const targets = {
+      arbitratorCut: options.skillTargets?.arbitratorCut,
+      speculatorSiphon: options.skillTargets?.speculatorSiphon,
+    };
+    for (const id of Object.values(targets)) {
+      if (id !== undefined && !state.players.some((p) => p.id === id && p.alive && p.id !== playerId)) {
+        throw new Error('技能目标必须是其他存活玩家');
+      }
+    }
+    nextActions.bidSkillTargets = { ...nextActions.bidSkillTargets, [playerId]: targets };
+  }
   for (const key of bidSkillKeys) {
     const selected = options[key] ?? hasBidSkill(state.roundActions, player, key);
     const actors = state.players.filter((p) =>
@@ -484,15 +494,15 @@ export function beginSettlement(state: GameState): EngineOutput {
   }
 
   const arbitrator = players.find((p) => p.role === 'arbitrator' && p.alive);
-  // 制衡者被动【抽衡】：每轮出价结束后，收获其他玩家总出价筹码的 50%
+  // 制衡者被动【抽衡】：每轮出价结束后，收获其他玩家总出价筹码的 40%
   if (arbitrator) {
     const otherTotalBids = players
       .filter((p) => p.alive && p.id !== arbitrator.id)
       .reduce((sum, p) => sum + (actions.bids[p.id] ?? 0), 0);
-    const drawGain = Math.floor(otherTotalBids * 0.5);
+    const drawGain = Math.floor(otherTotalBids * 0.4);
     if (drawGain > 0) {
       arbitrator.chips += drawGain;
-      billLines[arbitrator.id].push(`【抽衡】触发：收获其他玩家总出价(${otherTotalBids})的 50%，获得 +${drawGain} 筹码`);
+      billLines[arbitrator.id].push(`【抽衡】触发：收获其他玩家总出价(${otherTotalBids})的 40%，获得 +${drawGain} 筹码`);
     }
   }
 
@@ -970,6 +980,30 @@ function finalizeSettlement(
   const speculator = players.find((p) => p.role === 'speculator' && p.alive);
   const siphonUsers = players.filter((p) => hasBidSkill(actions, p, 'speculatorSiphon'));
   const enforcer = players.find((p) => p.role === 'enforcer' && p.alive);
+  const guardTarget = enforcer && players.find((p) => p.id === actions.guardTargetId && p.alive);
+  const activeGuardTargetId = guardTarget ? guardTarget.id : null;
+  if (enforcer) {
+    enforcer.lastGuardTargetId = activeGuardTargetId;
+    if (guardTarget) {
+      billLines[enforcer.id].push(`发动【看管】守护 ${guardTarget.seat}号(${guardTarget.nickname})`);
+    }
+  }
+
+  const applyGuardPenalty = (thief: PlayerState, target: PlayerState, skill: string) => {
+    if (!enforcer) return;
+    const penalty = Math.min(thief.chips, 15);
+    thief.chips -= penalty;
+    enforcer.chips += penalty;
+    const result = penalty < 15 ? '筹码不足 15，直接破产' : '被罚扣 15 枚筹码';
+    billLines[thief.id].push(`【${skill}】${target.seat}号失败，被执筹官捕获，${result}`);
+    billLines[enforcer.id].push(`【看管】成功捕获偷盗者，获得罚金 +${penalty} 筹码`);
+    logs.push(makeLog(state.round, 'battle', `有玩家发动【${skill}】时被执筹官捕获，${result}！`));
+    if (thief.chips === 0) {
+      guardBankruptPlayers.add(thief.id);
+    }
+  };
+
+  const guardBankruptPlayers = new Set<string>();
   const usedCut = new Set<string>();
   const usedSiphon = new Set<string>();
   const markMode = opts.adversaryMarkMode ?? 'none';
@@ -1027,18 +1061,19 @@ function finalizeSettlement(
           giftEffectChips = giftGain;
           winner.chips += giftGain;
         } else {
-          const effMul = (card.value ?? 1) * addFactor;
-          const afterTotal = Math.floor(winner.chips * effMul);
-          giftGain = Math.max(0, afterTotal - winner.chips);
-          giftEffectChips = afterTotal;
-          winner.chips = Math.max(winner.chips, afterTotal);
+          const baseGain = winner.chips * ((card.value ?? 1) - 1);
+          giftGain = Math.floor(baseGain * addFactor);
+          winner.chips += giftGain;
+          giftEffectChips = winner.chips;
         }
 
         totalGiftGainForShare += giftGain;
         billLines[winner.id].push(`拍得【${card.label}】，获得 +${giftGain} 筹码`);
 
         for (const cutter of cutUsers) {
-          if (winner.id === cutter.id || giftGain <= 0) continue;
+          if (winner.id === cutter.id || usedCut.has(cutter.id) || giftGain <= 0) continue;
+          const targetId = actions.bidSkillTargets?.[cutter.id]?.arbitratorCut;
+          if (targetId && winner.id !== targetId) continue;
           const cutAmt = Math.min(winner.chips, Math.floor(giftGain * 0.3));
           if (cutAmt <= 0) continue;
           winner.chips -= cutAmt;
@@ -1048,13 +1083,19 @@ function finalizeSettlement(
         }
 
         for (const speculator of siphonUsers) {
+          const targetId = actions.bidSkillTargets?.[speculator.id]?.speculatorSiphon;
+          if (usedSiphon.has(speculator.id) || (targetId && winner.id !== targetId)) continue;
           const siphonAmt = Math.min(winner.chips, Math.floor(giftEffectChips * 0.3));
-          if (speculator.id !== winner.id && siphonAmt > 0) {
+          if (speculator.id !== winner.id && siphonAmt > 0 && !guardBankruptPlayers.has(speculator.id)) {
+            usedSiphon.add(speculator.id);
+            if (winner.id === activeGuardTargetId) {
+              applyGuardPenalty(speculator, winner, '截利');
+              continue;
+            }
             winner.chips -= siphonAmt;
             speculator.chips += siphonAmt;
             billLines[winner.id].push(`被【截利】偷走 ${siphonAmt} 筹码`);
             billLines[speculator.id].push(`【截利】生效！从获胜者处偷取 ${siphonAmt} 筹码`);
-            usedSiphon.add(speculator.id);
           }
         }
 
@@ -1169,7 +1210,9 @@ function finalizeSettlement(
           );
 
           for (const cutter of cutUsers) {
-            if (winner.id === cutter.id || plundered <= 0) continue;
+            if (winner.id === cutter.id || usedCut.has(cutter.id) || plundered <= 0) continue;
+            const targetId = actions.bidSkillTargets?.[cutter.id]?.arbitratorCut;
+            if (targetId && winner.id !== targetId) continue;
             const cutAmt = Math.min(winner.chips, Math.floor(plundered * 0.3));
             if (cutAmt <= 0) continue;
             winner.chips -= cutAmt;
@@ -1234,7 +1277,7 @@ function finalizeSettlement(
   }
 
   // 5. 收尾与破产判定
-  // 5a. 逐利者【复利】(+5) & 【冷场红利】(+10 当轮无人出价)
+  // 5a. 逐利者【复利】(+5) & 【冷场红利】(+20 当轮无人出价)
   const profiteer = players.find((p) => p.role === 'profiteer' && p.alive);
   if (profiteer) {
     if ((actions.bids[profiteer.id] ?? 0) === 0) {
@@ -1243,57 +1286,19 @@ function finalizeSettlement(
     }
     const nobodyBid = players.every((p) => !p.alive || (actions.bids[p.id] ?? 0) === 0);
     if (nobodyBid) {
-      profiteer.chips += 10;
-      billLines[profiteer.id].push(`【冷场红利】触发：当轮无人出价，额外获得 +10 筹码`);
+      profiteer.chips += 20;
+      billLines[profiteer.id].push(`【冷场红利】触发：当轮无人出价，额外获得 +20 筹码`);
     }
   }
 
   // 5b. 执筹官【看管】与投机者【偷盗】最后结算（在拍品、逆命者印记挽回等所有筹码变动之后执行）
-  let activeGuardTargetId: string | null = null;
-  if (enforcer && actions.guardTargetId) {
-    const targetExists = players.some((p) => p.id === actions.guardTargetId && p.alive);
-    if (targetExists && actions.guardTargetId !== enforcer.lastGuardTargetId) {
-      enforcer.lastGuardTargetId = actions.guardTargetId;
-      activeGuardTargetId = actions.guardTargetId;
-      const gTarget = players.find((p) => p.id === activeGuardTargetId)!;
-      billLines[enforcer.id].push(
-        `发动【看管】守护 ${gTarget.seat}号(${gTarget.nickname})`
-      );
-    } else {
-      enforcer.lastGuardTargetId = null;
-    }
-  } else if (enforcer) {
-    enforcer.lastGuardTargetId = null;
-  }
-
-  if (speculator && actions.stealTargetId) {
+  if (speculator && !guardBankruptPlayers.has(speculator.id) && actions.stealTargetId) {
     const target = players.find((p) => p.id === actions.stealTargetId && p.alive);
     if (target && target.id !== speculator.id && target.id !== speculator.lastStealTargetId) {
       speculator.lastStealTargetId = target.id;
 
       if (activeGuardTargetId === target.id && enforcer) {
-        // 被执筹官捕获！扣除 15 枚筹码给执筹官，不足 15 直接破产
-        const penalty = Math.min(speculator.chips, 15);
-        const bankruptByGuard = speculator.chips < 15;
-        speculator.chips = bankruptByGuard ? 0 : speculator.chips - 15;
-        enforcer.chips += penalty;
-        billLines[speculator.id].push(
-          bankruptByGuard
-            ? `⚠️ 【偷盗】${target.seat}号 失败！被执筹官捕获，筹码不足 15 直接破产（交出 ${penalty} 筹码）`
-            : `⚠️ 【偷盗】${target.seat}号 失败！被执筹官捕获，惩戒扣除 15 筹码给执筹官`
-        );
-        billLines[enforcer.id].push(
-          `🚨 【看管】成功捕获偷盗者！获得罚金 +${penalty} 筹码`
-        );
-        logs.push(
-          makeLog(
-            state.round,
-            'battle',
-            `🚨 [秩序铁律] 小偷（投机者）本轮作案时被执筹官【看管】当场捕获！偷盗失败，${
-              bankruptByGuard ? '筹码不足 15 直接破产' : '被罚扣 15 枚筹码给执筹官'
-            }！`
-          )
-        );
+        applyGuardPenalty(speculator, target, '偷盗');
       } else {
         const stolen = Math.floor(target.chips * 0.1);
         target.chips -= stolen;
@@ -1317,10 +1322,10 @@ function finalizeSettlement(
     speculator.lastStealTargetId = null;
   }
 
-  // 5c. 破产淘汰 & 逐利者【破产红利】(+20)
+  // 5c. 破产淘汰 & 逐利者【破产红利】(+50)
   const newlyEliminated: PlayerState[] = [];
   for (const p of players) {
-    if (p.alive && p.chips <= 0) {
+    if (p.alive && (p.chips <= 0 || guardBankruptPlayers.has(p.id))) {
       p.chips = 0;
       p.alive = false;
       p.eliminatedRound = state.round;
@@ -1338,7 +1343,7 @@ function finalizeSettlement(
     if (profiteer && profiteer.alive) {
       const otherElimCount = newlyEliminated.filter((e) => e.id !== profiteer.id).length;
       if (otherElimCount > 0) {
-        const bounty = otherElimCount * 20;
+        const bounty = otherElimCount * 50;
         profiteer.chips += bounty;
         billLines[profiteer.id].push(
           `【清场收益】触发：${otherElimCount} 人淘汰，获得 +${bounty} 筹码`

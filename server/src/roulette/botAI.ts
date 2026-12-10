@@ -75,7 +75,7 @@ export function decideBotIntelActions(
 
   if (bot.role === 'enforcer') {
     const candidates = state.players.filter(
-      (p) => p.alive && p.id !== bot.lastGuardTargetId
+      (p) => p.alive
     );
     if (candidates.length > 0 && Math.random() < 0.65) {
       const sorted = [...candidates].sort((a, b) => b.chips - a.chips);
@@ -128,10 +128,8 @@ export function decideBotBid(
     }
   }
 
-  if (bot.role === 'arbitrator') {
-    if (bot.skills.arbitrator_cut > 0 && Math.random() < 0.25) {
-      options.arbitratorCut = true;
-    }
+  if (bot.role === 'speculator' && bot.skills.arbitrator_cut > 0 && Math.random() < 0.25) {
+    options.arbitratorCut = true;
   }
 
   if (bot.role === 'speculator' && bot.skills.speculator_siphon > 0 && Math.random() < 0.4) {
@@ -337,7 +335,7 @@ ${JSON.stringify(snapshot)}
   "shouldPeek": boolean, // 仅当你是窥命师且 clairvoyant_peek > 0，或拥有额外技能机会时可为 true，否则 false
   "probeTargetId": string | null, // 仅当你是窥命师且 clairvoyant_probe > 0 时可填其他存活玩家 id，否则 null
   "stealTargetId": string | null, // 仅当你是投机者时可填其他存活玩家 id（不能等于 lastStealTargetId），否则 null
-  "guardTargetId": string | null  // 仅当你是执筹官时可填任意存活玩家 id（含自己，但不能等于 lastGuardTargetId），否则 null
+  "guardTargetId": string | null  // 仅当你是执筹官时可填任意存活玩家 id（含自己），否则 null
 }`;
 
   try {
@@ -375,8 +373,7 @@ ${JSON.stringify(snapshot)}
       guardTargetId:
         bot.role === 'enforcer' &&
         typeof data.guardTargetId === 'string' &&
-        aliveIds.has(data.guardTargetId) &&
-        data.guardTargetId !== bot.lastGuardTargetId
+        aliveIds.has(data.guardTargetId)
           ? data.guardTargetId
           : null,
     };
@@ -419,7 +416,7 @@ ${JSON.stringify(snapshot)}
 {
   "amount": number, // 0 ~ ${bot.chips} 的整数
   "highRollerAllIn": boolean, // 仅豪赌客且 high_roller_all_in > 0 时可为 true（此时会自动出价全部筹码）
-  "arbitratorCut": boolean, // 仅制衡者且 arbitrator_cut > 0 时可为 true
+  "arbitratorCut": boolean, // 仅投机者且 arbitrator_cut > 0 时可为 true
   "speculatorSiphon": boolean, // 仅投机者且 speculator_siphon > 0 时可为 true
   "say": string // 可选，一句简短的牌桌发言或心理战术（不超过40字，不想发言可填空字符串 ""）
 }`;
@@ -442,7 +439,7 @@ ${JSON.stringify(snapshot)}
       options.highRollerAllIn = true;
     }
     if (
-      bot.role === 'arbitrator' &&
+      bot.role === 'speculator' &&
       bot.skills.arbitrator_cut > 0 &&
       data.arbitratorCut === true
     ) {
@@ -520,7 +517,7 @@ export async function decideBotSpecialChoiceWithLLM(
       .map((p) => ({ id: p.id, seat: p.seat, nickname: p.nickname }));
     choiceSpec = `你是制衡者，当前负面卡为 ${pending.card.label}，可转移给以下玩家之一（或填 null 不转移）: ${JSON.stringify(candidates)}。返回 {"transferTargetId": "..." | null}`;
   } else if (pending.type === 'ADVERSARY_MARKS') {
-    choiceSpec = `你是逆命者，当前有 ${bot.marks} 个厄难印记，本轮卡牌为 ${pending.card.label}。可选 adversaryMarkMode: "boost_100" | "boost_50" | "share_20" | "refund_bid" | "none"。返回 {"adversaryMarkMode": "..."}`;
+    choiceSpec = `你是逆命者，当前有 ${bot.marks} 个厄运印记，本轮卡牌为 ${pending.card.label}。可选 adversaryMarkMode: "boost_100" | "boost_50" | "share_20" | "refund_bid" | "none"。返回 {"adversaryMarkMode": "..."}`;
   }
 
   const userPrompt = `当前处于【特殊决策阶段】(${pending.type})：

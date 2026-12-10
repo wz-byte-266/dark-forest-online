@@ -32,13 +32,13 @@ export const ROLE_METAS: Record<RoleId, RoleMeta> = {
         name: '冷场红利',
         type: 'passive',
         phase: 'settlement',
-        description: '当轮无人出价，你额外获得 10 筹码。',
+        description: '当轮无人出价，你额外获得 20 筹码。',
       },
       {
         name: '破产红利',
         type: 'passive',
         phase: 'settlement',
-        description: '每当一名其他玩家破产，你额外获得 20 筹码。',
+        description: '每当一名其他玩家破产，你额外获得 50 筹码。',
       },
     ],
   },
@@ -58,9 +58,9 @@ export const ROLE_METAS: Record<RoleId, RoleMeta> = {
         key: 'high_roller_all_in',
         name: '梭哈',
         type: 'active',
-        maxUses: 1,
+        maxUses: 2,
         phase: 'bidding',
-        description: '1次，出价所有筹码，若你拿下本轮馈赠：不扣除你的筹码，本轮馈赠收益额外 +100%（翻倍），不可与【狂赌】叠加。',
+        description: '2次，出价所有筹码，若你拿下本轮馈赠：不扣除你的筹码，本轮馈赠收益额外 +100%（翻倍），不可与【狂赌】叠加。',
       },
     ],
   },
@@ -98,15 +98,7 @@ export const ROLE_METAS: Record<RoleId, RoleMeta> = {
         name: '抽衡',
         type: 'passive',
         phase: 'settlement',
-        description: '每轮出价结束后，你可以收获其他玩家总出价筹码的 50%。',
-      },
-      {
-        key: 'arbitrator_cut',
-        name: '平裁',
-        type: 'active',
-        maxUses: 1,
-        phase: 'bidding',
-        description: '1次，指定本轮收益者强制扣除 30% 本轮收益。',
+        description: '每轮出价结束后，你可以收获其他玩家总出价筹码的 40%。',
       },
       {
         key: 'arbitrator_transfer',
@@ -133,6 +125,14 @@ export const ROLE_METAS: Record<RoleId, RoleMeta> = {
         description: '1次，你可以锁定本轮获得收益的玩家，偷取他获得效果筹码的 30%。',
       },
       {
+        key: 'arbitrator_cut',
+        name: '平裁',
+        type: 'active',
+        maxUses: 1,
+        phase: 'bidding',
+        description: '1次，指定一名玩家，若其获得本轮馈赠收益，强制扣除 30% 收益。',
+      },
+      {
         name: '偷盗',
         type: 'active',
         phase: 'bidding',
@@ -147,7 +147,7 @@ export const ROLE_METAS: Record<RoleId, RoleMeta> = {
     title: '破局的输家',
     skills: [
       {
-        name: '印记',
+        name: '厄运印记',
         type: 'passive',
         phase: 'settlement',
         description: '开局就拥有 5 枚印记，不可叠加。消耗3枚：本次收益+100%（翻倍）；消耗1枚（二选一）：①本次馈赠收益+50% 或 ②挽回本轮出价损失的筹码；消耗2枚：获得不属于自己馈赠的 20% 收益（对方不扣除）。',
@@ -170,7 +170,7 @@ export const ROLE_METAS: Record<RoleId, RoleMeta> = {
         name: '看管',
         type: 'active',
         phase: 'bidding',
-        description: '每轮可以指定一名玩家进行看管（不能连续两轮看管同一人）。1. 被看管目标不会被偷筹码；2. 捕获偷盗者时，偷盗者扣除 15 枚筹码给你，不足 15 直接破产。',
+        description: '每轮可以指定一名玩家进行看管。1. 被看管目标不会被偷筹码；2. 捕获偷盗者时，偷盗者扣除 15 枚筹码给你，不足 15 直接破产。',
       },
     ],
   },
@@ -188,7 +188,7 @@ export const ALL_ROLES: RoleId[] = [
 
 export function createInitialSkills(): SkillUses {
   return {
-    high_roller_all_in: 1,
+    high_roller_all_in: 2,
     clairvoyant_peek: 3,
     clairvoyant_probe: 2,
     arbitrator_cut: 1,

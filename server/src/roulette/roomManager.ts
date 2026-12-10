@@ -1238,6 +1238,7 @@ export class RoomManager {
           guardTargetId:
             selfPlayer.role === 'enforcer' ? state.roundActions.guardTargetId : null,
           highRollerAllIn: hasBidSkill(state.roundActions, selfPlayer, 'highRollerAllIn'),
+          skillTargets: state.roundActions.bidSkillTargets?.[selfPlayer.id],
           arbitratorCut: hasBidSkill(state.roundActions, selfPlayer, 'arbitratorCut'),
           speculatorSiphon: hasBidSkill(state.roundActions, selfPlayer, 'speculatorSiphon'),
         }

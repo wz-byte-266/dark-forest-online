@@ -178,6 +178,7 @@ export interface ClientRoomState {
   myIntelSecret: IntelSecret | null;
   myBills: PrivateBill[];
   myRoundSelection: {
+    skillTargets?: { arbitratorCut?: string; speculatorSiphon?: string };
     stealTargetId: string | null;
     guardTargetId: string | null;
     highRollerAllIn: boolean;
