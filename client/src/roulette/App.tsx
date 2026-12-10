@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronUp, ChevronDown, MessageSquare, AlertCircle } from 'lucide-react';
 import { emitAck, socket } from './socket';
-import { ClientRoomState, PlayerView } from './types';
+import { ClientRoomState, LogEntry, PlayerView } from './types';
 import './index.css';
 import { TopBar } from './components/TopBar';
 import { PlayerTable } from './components/PlayerTable';
@@ -97,7 +97,14 @@ export function App({ onBack }: { onBack: () => void }) {
       setJoinError(payload?.reason || '你已被房主移出房间');
     };
 
+    const onPublicChat = ({ roomCode, entry }: { roomCode: string; entry: LogEntry }) => {
+      setRoom((current) => current?.roomCode === roomCode
+        ? { ...current, logs: [...current.logs, entry].slice(-200) }
+        : current);
+    };
+
     socket.on('room:state', onRoomState);
+    socket.on('chat:public_append', onPublicChat);
     socket.on('room:kicked', onKicked);
     // The main room sends state_update after it has restored membership.
     socket.on('state_update', join);
@@ -106,6 +113,7 @@ export function App({ onBack }: { onBack: () => void }) {
     return () => {
       active = false;
       socket.off('room:state', onRoomState);
+      socket.off('chat:public_append', onPublicChat);
       socket.off('room:kicked', onKicked);
       socket.off('state_update', join);
       if (socket.connected) socket.emit('roulette:leave');

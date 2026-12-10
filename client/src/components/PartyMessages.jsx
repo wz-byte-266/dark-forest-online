@@ -1,6 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 
-export function Messages({ entries, placeholder }) {
+const MessageRow = memo(function MessageRow({ nickname, text, points }) {
+  return (
+    <p>
+      <strong>{nickname}</strong> <span>{text}</span>
+      {points && <b className="party-correct">猜中 · +{points}</b>}
+    </p>
+  );
+});
+
+export const Messages = memo(function Messages({ entries, placeholder }) {
   const list = useRef(null);
   useEffect(() => {
     list.current.scrollTop = list.current.scrollHeight;
@@ -9,14 +18,11 @@ export function Messages({ entries, placeholder }) {
     <div className="party-messages" ref={list} role="log" aria-label={placeholder}>
       {!entries.length && <p className="party-muted">{placeholder}</p>}
       {entries.map(({ id, nickname, text, points }) => (
-        <p key={id}>
-          <strong>{nickname}</strong> <span>{text}</span>
-          {points && <b className="party-correct">猜中 · +{points}</b>}
-        </p>
+        <MessageRow key={id} nickname={nickname} text={text} points={points} />
       ))}
     </div>
   );
-}
+});
 
 export function ChatForm({ placeholder, onSubmit, disabled }) {
   const [text, setText] = useState('');

@@ -781,7 +781,16 @@ export class RoomManager {
     }
 
     this.addLog(room, 'public', `${senderLabel}：${clean}`);
-    this.broadcastRoomState(roomCode);
+    if (room.state.phase === 'finished' && room.pointsAwarded === null) {
+      this.broadcastRoomState(roomCode);
+      return;
+    }
+    const entry = room.logs.at(-1)!;
+    for (const [recipientId, info] of this.socketToUser) {
+      if (info.roomCode === roomCode) {
+        this.io.to(recipientId).emit('chat:public_append', { roomCode, entry });
+      }
+    }
   }
 
   public sendPrivateMessage(socketId: string, targetId: string, text: string) {

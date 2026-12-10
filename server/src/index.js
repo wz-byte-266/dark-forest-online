@@ -351,6 +351,7 @@ io.on('connection', (socket) => {
     const room = getOrCreateRoom(roomId);
     const client = findClientBySocket(room, socket.id);
     if (!client) return;
+    if (room.status !== 'playing') return cb?.({ error: '公屏仅在游戏进行中开放' });
 
     const cleanText = (text || '').trim().slice(0, 300);
     const safeImage =

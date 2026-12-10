@@ -39,6 +39,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   const shouldAutoScrollRef = useRef(true);
   const prevTabKeyRef = useRef<string>('');
   const prevMsgCountRef = useRef<number>(0);
+  const prevPublicLogIdRef = useRef<string>();
 
   const otherPlayers: PlayerView[] = room.players.filter(
     (p) => p.id !== room.viewerId
@@ -68,6 +69,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
       : 0;
 
   const currentTabKey = `${activeTab}:${activePeerId ?? ''}:${conversationFilter}`;
+  const latestPublicLogId = activeTab === 'public' ? publicLogs.at(-1)?.id : undefined;
   const currentMsgCount =
     activeTab === 'public'
       ? publicLogs.length
@@ -92,20 +94,29 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
     shouldAutoScrollRef.current = true;
     prevTabKeyRef.current = currentTabKey;
     prevMsgCountRef.current = currentMsgCount;
+    prevPublicLogIdRef.current = latestPublicLogId;
   }, [activeTab, activePeerId, conversationFilter]);
 
-  // 仅当当前标签实际有新消息到达，且玩家处于底部附近时才平滑滚动到底部
+  // 玩家在底部附近时跟随新消息，公屏直接定位以免连续发言叠加滚动动画。
   useEffect(() => {
     if (prevTabKeyRef.current !== currentTabKey) {
       prevTabKeyRef.current = currentTabKey;
       prevMsgCountRef.current = currentMsgCount;
       return;
     }
-    if (currentMsgCount > prevMsgCountRef.current && shouldAutoScrollRef.current) {
-      bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const hasNewMessage = activeTab === 'public'
+      ? latestPublicLogId !== undefined && latestPublicLogId !== prevPublicLogIdRef.current
+      : currentMsgCount > prevMsgCountRef.current;
+    if (hasNewMessage && shouldAutoScrollRef.current) {
+      if (activeTab === 'public' && listRef.current) {
+        listRef.current.scrollTop = listRef.current.scrollHeight;
+      } else {
+        bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+      }
     }
     prevMsgCountRef.current = currentMsgCount;
-  }, [currentTabKey, currentMsgCount]);
+    prevPublicLogIdRef.current = latestPublicLogId;
+  }, [activeTab, currentTabKey, currentMsgCount, latestPublicLogId]);
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();

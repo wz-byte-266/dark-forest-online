@@ -151,6 +151,10 @@ export function createPartyGames(io, findClient) {
     }
   }
 
+  function publishMessage(room, game, message) {
+    board(room, game, 'party_message_append', { roomId: room.roomId, mode: game.mode, message });
+  }
+
   function finish(room, game, round) {
     if (round.finished) return;
     round.finished = true;
@@ -313,12 +317,13 @@ export function createPartyGames(io, findClient) {
         return playBomb(game, person, new Set(onlineMembers(room, game).map(({ id }) => id)), action, payload);
       }));
     }
-    socket.on('party_bomb_chat', handle((_room, game, person, { text }) => {
+    socket.on('party_bomb_chat', handle((room, game, person, { text }) => {
       if (game.mode !== BOMB) return '请先进入数字炸弹';
       if (typeof text !== 'string' || !text.trim()) return '请输入聊天内容';
       if (text.length > 300) return '发言最多 300 个字符';
       addBombMessage(game, { kind: 'chat', nickname: person.nickname, text: text.trim() });
-    }));
+      publishMessage(room, game, game.messages.at(-1));
+    }, { broadcast: false }));
     socket.on('party_get_word_bank', handle((room, _game, person) => {
       if (person !== room.host) return '仅主持人可管理题库';
       return { groups: wordBank(games(room)) };
@@ -368,7 +373,7 @@ export function createPartyGames(io, findClient) {
       if (game.mode !== 'draw' || game.round?.id !== roundId) return;
       socket.emit('party_board_reset', { roundId, strokes: game.round.strokes });
     }, { broadcast: false }));
-    socket.on('party_word_chat', handle((_room, game, person, { mode, text }) => {
+    socket.on('party_word_chat', handle((room, game, person, { mode, text }) => {
       if (game.mode !== mode || !MODES.includes(mode)) return '请先进入对应的猜词游戏';
       if (typeof text !== 'string' || !text.trim()) return '请输入聊天内容';
       if (text.length > 300) return '发言最多 300 个字符';
@@ -377,9 +382,11 @@ export function createPartyGames(io, findClient) {
       const message = round && !round.finished
         ? clean.replaceAll(round.answer, '*'.repeat(round.answerLength))
         : clean;
-      game.messages.push({ id: randomUUID(), nickname: person.nickname, text: message });
+      const entry = { id: randomUUID(), nickname: person.nickname, text: message };
+      game.messages.push(entry);
       if (game.messages.length > 150) game.messages.shift();
-    }));
+      publishMessage(room, game, entry);
+    }, { broadcast: false }));
     socket.on('party_message', handle((room, game, person, { text }) => {
       const round = game.round;
       if (!round.roster.includes(person.id)) return '请等待下一轮';
@@ -407,7 +414,8 @@ export function createPartyGames(io, findClient) {
       game.messages.push(message);
       if (game.messages.length > 150) game.messages.shift();
       if (round.winners.length === round.roster.length - 1) finish(room, game, round);
-      else publish(room);
+      else if (message.points) publish(room);
+      else publishMessage(room, game, message);
     }, { live: true, broadcast: false }));
     socket.on('party_stroke', handle((room, game, person, { strokeId, color, from, to, segments, batchId }) => {
       const round = game.round;

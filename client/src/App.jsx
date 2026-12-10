@@ -303,7 +303,16 @@ export default function App() {
     };
 
     socket.on('state_update', onState);
+    const onPartyMessage = ({ roomId, mode, message }) => {
+      setParty((current) => {
+        if (!current || current.roomId !== roomId || current.mode !== mode) return current;
+        const key = mode === 'bomb' ? 'bombMessages' : 'wordMessages';
+        return { ...current, [key]: [...(current[key] ?? []), message].slice(-150) };
+      });
+    };
+
     socket.on('party_state', setParty);
+    socket.on('party_message_append', onPartyMessage);
     socket.on('chat_history', onChatHistory);
     socket.on('chat_append', onChatAppend);
     socket.on('approval_result', onApprovalResult);
@@ -319,6 +328,7 @@ export default function App() {
     return () => {
       socket.off('state_update', onState);
       socket.off('party_state', setParty);
+      socket.off('party_message_append', onPartyMessage);
       socket.off('chat_history', onChatHistory);
       socket.off('chat_append', onChatAppend);
       socket.off('approval_result', onApprovalResult);
@@ -793,17 +803,18 @@ export default function App() {
         )}
       </div>
 
-      {/* 系统公告弹幕层（不阻挡点击） */}
-      <DanmakuLayer messages={chatMessages} enabled={danmakuEnabled} />
-
-      {/* 悬浮公共聊天抽屉（桌面端与移动端竖屏通用，可折叠/拖动/缩放） */}
-      <ChatDrawer
-        messages={chatMessages}
-        isHost={isHost}
-        onSendMessage={(payload) => emitAction('chat_message', payload)}
-        danmakuEnabled={danmakuEnabled}
-        onToggleDanmaku={toggleDanmaku}
-      />
+      {gameState.status === 'playing' && (
+        <>
+          <DanmakuLayer messages={chatMessages} enabled={danmakuEnabled} />
+          <ChatDrawer
+            messages={chatMessages}
+            isHost={isHost}
+            onSendMessage={(payload) => emitAction('chat_message', payload)}
+            danmakuEnabled={danmakuEnabled}
+            onToggleDanmaku={toggleDanmaku}
+          />
+        </>
+      )}
 
       {/* 断线重连提示 */}
       {!isConnected && (
