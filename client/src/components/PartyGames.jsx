@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bomb, BookPlus, Brush, Coins, Eraser, Flag, MessageCircle, Settings2, ShoppingBag, Sparkles, Undo2 } from 'lucide-react';
 import { socket } from '../socket';
 import NumberBomb from './NumberBomb';
@@ -32,6 +32,22 @@ function DrawingBoard({ roundId, canDraw, timerStarted, send }) {
   const pending = useRef(new Map());
   const [color, setColor] = useState(PALETTE[0][1]);
   const activeColor = color === 'eraser' && !timerStarted ? PALETTE[0][1] : color;
+
+  useLayoutEffect(() => {
+    const surface = canvas.current;
+    const boardFrame = surface.parentElement;
+    function fitBoard(width, height) {
+      const scale = Math.min(width / WIDTH, height / HEIGHT);
+      surface.style.width = `${WIDTH * scale}px`;
+      surface.style.height = `${HEIGHT * scale}px`;
+    }
+    fitBoard(boardFrame.clientWidth, boardFrame.clientHeight);
+    const observer = new ResizeObserver(([{ contentRect }]) => {
+      fitBoard(contentRect.width, contentRect.height);
+    });
+    observer.observe(boardFrame);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!roundId) return;
