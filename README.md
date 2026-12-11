@@ -62,6 +62,8 @@ docker run -p 7860:7860 -v dark-forest-data:/app/server/data dark-forest-online
 
 部署平台提供其他持久目录时，将环境变量 `STATS_FILE` 指向该目录下的 JSON 文件，例如 `/data/stats.json`。
 
+服务端启动后会后台下载 NSFW 壁纸，并从同域提供预览和原图。缓存位于战绩文件所在目录下的 `nsfw-wallpapers/`，默认是 `server/data/nsfw-wallpapers/`。首次下载需要部署机器能访问对应图床，失败项会自动重试。使用同一个数据卷重建容器时会复用已经下载的图片。
+
 ## 轮盘·命运筹码
 
 在游戏室大厅点击「轮盘·命运筹码」，即可用当前昵称和身份进入同一房间的轮盘桌。主持人可用机器人补齐 7 个参战席位。在牌桌顶部点击「返回大厅」即可切回游戏室。

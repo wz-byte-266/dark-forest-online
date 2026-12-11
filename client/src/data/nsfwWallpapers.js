@@ -98,3 +98,9 @@ export const NSFW_WALLPAPERS = [
 ];
 
 export const NSFW_WALLPAPER_BY_ID = new Map(NSFW_WALLPAPERS.map((item) => [item.id, item]));
+
+export function nsfwWallpaperFilename(wallpaper, orientation) {
+  const source = new URL(wallpaper[orientation]);
+  const sourceKey = source.pathname.split('/').filter(Boolean).join('-');
+  return `${wallpaper.id}-${orientation}-${sourceKey}`;
+}

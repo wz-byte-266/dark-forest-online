@@ -7,6 +7,7 @@ import { Server } from 'socket.io';
 import cors from 'cors';
 import { createPartyGames } from './partyGames.js';
 import { tsImport } from 'tsx/esm/api';
+import { nsfwWallpaperCacheDir, populateNsfwWallpaperCache } from './nsfwWallpaperCache.js';
 
 import { STAR_ADJACENCY, STAR_METADATA } from './constants.js';
 import {
@@ -174,6 +175,14 @@ app.get('/api/music/resolve', async (req, res) => {
   } catch (err) {
     res.status(500).json({ ok: false, error: '解析网易云链接失败' });
   }
+});
+
+app.use('/api/wallpapers/nsfw', express.static(nsfwWallpaperCacheDir, {
+  maxAge: '7d',
+  fallthrough: true,
+}));
+app.use('/api/wallpapers/nsfw', (_req, res) => {
+  res.set('Cache-Control', 'no-store').status(404).end();
 });
 
 // 如果前端已构建，由 Express 直接托管静态资源（方便单端口一键启动与局域网手机访问）
@@ -554,6 +563,16 @@ server.once('error', async (error) => {
   }
   process.exitCode = 1;
 });
+async function warmNsfwWallpaperCache() {
+  try {
+    if (await populateNsfwWallpaperCache()) return;
+  } catch (error) {
+    console.warn(`无法初始化 NSFW 壁纸缓存: ${error.message}`);
+  }
+  setTimeout(warmNsfwWallpaperCache, 60000).unref();
+}
+
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`🌌 代号：黑暗森林 服务端已启动: http://localhost:${PORT}`);
+  void warmNsfwWallpaperCache();
 });
