@@ -461,7 +461,7 @@ export default function PartyGames({
       ) : mode === 'bomb' ? (
         <NumberBomb party={party} self={self} connected={connected} isHost={Boolean(approval)} send={send} />
       ) : mode === 'alarm' ? (
-        <AlarmCards party={party} self={self} connected={connected} send={send} />
+        <AlarmCards party={party} self={self} connected={connected} isHost={Boolean(approval)} send={send} />
       ) : mode === 'stairs' ? (
         <DeathStairs party={party} self={self} connected={connected} isHost={Boolean(approval)} send={send} />
       ) : (

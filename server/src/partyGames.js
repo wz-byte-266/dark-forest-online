@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { adjustPlayerPoints, getPointsBalance } from './statsService.js';
 import { loadPartyWords, savePartyWords } from './partyWordStore.js';
 import { addBombMessage, bombView, endBomb, playBomb, startBomb } from './numberBomb.js';
-import { ALARM_FEE, ALARM_PRIZE, ALARM_SEATS, alarmView, playAlarm, startAlarm } from './alarmCards.js';
+import { ALARM_SEATS, DEFAULT_ALARM_FEE, MAX_ALARM_FEE, alarmPrize, alarmView, playAlarm, startAlarm } from './alarmCards.js';
 import { STAIRS_RULES, playStairs, stairsView, startStairs } from './deathStairs.js';
 import { EMOJIS } from '../../client/src/data/emojis.js';
 
@@ -68,7 +68,9 @@ export function createPartyGames(io, findClient) {
         mode, { mode, ids: new Set(), words: [], customGroups: customGroups[mode], round: null, messages: [] },
       ]));
       room.partyGames[BOMB] = { mode: BOMB, ids: new Set(), words: [], round: null, bomb: null, messages: [] };
-      room.partyGames[ALARM] = { mode: ALARM, ids: new Set(), ready: new Set(), words: [], alarm: null, messages: [] };
+      room.partyGames[ALARM] = {
+        mode: ALARM, ids: new Set(), ready: new Set(), words: [], alarm: null, messages: [], fee: DEFAULT_ALARM_FEE,
+      };
       room.partyGames[STAIRS] = { mode: STAIRS, ids: new Set(), words: [], stairs: null, messages: [] };
     }
     return room.partyGames;
@@ -118,7 +120,7 @@ export function createPartyGames(io, findClient) {
       } : {}),
       ...(game?.mode === ALARM ? {
         alarm: alarmView(game.alarm, person.id),
-        alarmRules: { fee: ALARM_FEE, prize: ALARM_PRIZE, seats: ALARM_SEATS },
+        alarmRules: { fee: game.fee, prize: alarmPrize(game.fee), maxFee: MAX_ALARM_FEE },
         alarmReady: [...game.ready],
         alarmMessages: game.messages,
       } : {}),
@@ -354,18 +356,29 @@ export function createPartyGames(io, findClient) {
       if (round.finished) publish(room);
       else finish(room, game, round);
     }, { broadcast: false }));
-    socket.on('party_alarm_ready', handle((room, game, person, { ready }) => {
+    socket.on('party_alarm_set_fee', handle((room, game, person, { fee }) => {
+      if (game.mode !== ALARM || !canStart(game)) return '当前无法设置入场积分';
+      if (person !== room.host) return '仅主持人可设置入场积分';
+      if (!Number.isInteger(fee) || fee < 1 || fee > MAX_ALARM_FEE) {
+        return `入场积分须为 1–${MAX_ALARM_FEE} 的整数`;
+      }
+      if (game.fee === fee) return;
+      game.fee = fee;
+      game.ready.clear();
+    }));
+    socket.on('party_alarm_ready', handle((room, game, person, { ready, fee }) => {
       if (game.mode !== ALARM || !canStart(game)) return '当前无法确认入场';
       if (ready !== true) {
         game.ready.delete(person.id);
         return;
       }
-      if (person !== room.host && getPointsBalance(person.nickname) < ALARM_FEE) return '入场积分不足';
+      if (fee !== game.fee) return '入场积分已变更，请重新确认';
+      if (person !== room.host && getPointsBalance(person.nickname) < fee) return '入场积分不足';
       game.ready.add(person.id);
       const roster = onlineMembers(room, game);
       if (roster.length !== ALARM_SEATS || !roster.every(({ id }) => game.ready.has(id))) return;
       const names = new Set(roster.map(({ nickname }) => nickname.trim().toLowerCase()));
-      const insufficient = roster.filter((member) => member !== room.host && getPointsBalance(member.nickname) < ALARM_FEE);
+      const insufficient = roster.filter((member) => member !== room.host && getPointsBalance(member.nickname) < fee);
       for (const { id } of insufficient) game.ready.delete(id);
       const error = names.size !== ALARM_SEATS ? '参赛玩家须使用不同昵称'
         : insufficient.length ? '有玩家入场积分不足'

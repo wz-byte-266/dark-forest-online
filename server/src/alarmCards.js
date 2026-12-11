@@ -2,8 +2,9 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { awardGamePoints, holdGameEntryFees } from './statsService.js';
 
 export const ALARM_SEATS = 4;
-export const ALARM_FEE = 50;
-export const ALARM_PRIZE = 120;
+export const DEFAULT_ALARM_FEE = 50;
+export const MAX_ALARM_FEE = 10_000;
+export const alarmPrize = (fee) => Math.floor(fee * 12 / 5);
 const TURN_MS = 45_000;
 const SYMBOLS = ['星', '月', '日'];
 const SAVE_ERROR = '保存积分失败，请重试';
@@ -30,7 +31,8 @@ function deal(match, turn) {
 function settle(match, publish) {
   const winner = match.players.find((player) => !player.out);
   match.settling = true;
-  const awards = winner.id === match.hostId ? [] : [{ nickname: winner.nickname, points: ALARM_PRIZE }];
+  const points = winner.id === match.hostId ? 0 : match.prize;
+  const awards = points ? [{ nickname: winner.nickname, points }] : [];
   if (!awardGamePoints(awards, {
     earned: false, bombId: match.id,
   })) {
@@ -41,7 +43,7 @@ function settle(match, publish) {
     return;
   }
   match.settling = false;
-  match.result = { winner: winner.nickname };
+  match.result = { winner: winner.nickname, points };
 }
 
 function schedule(match, publish) {
@@ -71,11 +73,13 @@ export function startAlarm(game, roster, hostId, publish) {
   const match = {
     id: randomUUID(),
     hostId,
+    fee: game.fee,
+    prize: alarmPrize(game.fee),
     players: roster.map(({ id, nickname }) => ({ id, nickname, alarms: 0, out: false })),
   };
   deal(match, randomInt(ALARM_SEATS));
   const fees = match.players.filter(({ id }) => id !== hostId)
-    .map(({ nickname }) => ({ nickname, points: ALARM_FEE }));
+    .map(({ nickname }) => ({ nickname, points: match.fee }));
   if (!holdGameEntryFees(match.id, fees)) return SAVE_ERROR;
   game.alarm = match;
   schedule(match, publish);
@@ -114,6 +118,7 @@ export function alarmView(match, viewerId) {
   if (!match) return null;
   const { lastPlay, result, settling } = match;
   return {
+    fee: match.fee,
     actionId: match.actionId,
     turnId: result || settling ? null : match.players[match.turn].id,
     remainingMs: Math.max(0, match.deadline - Date.now()),

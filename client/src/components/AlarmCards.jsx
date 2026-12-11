@@ -33,8 +33,8 @@ function Hand({ hand, canPlay, canChallenge, target, act }) {
   </>;
 }
 
-export default function AlarmCards({ party, self, connected, send }) {
-  const { alarm, alarmReady, alarmMessages = [], alarmRules: { fee, prize, seats }, members, balance, canStart } = party;
+export default function AlarmCards({ party, self, connected, isHost, send }) {
+  const { alarm, alarmReady, alarmMessages = [], alarmRules: { fee, prize, maxFee }, members, balance, canStart } = party;
   const ready = alarmReady.includes(self.id);
   const myTurn = connected && alarm?.turnId === self.id;
   const turn = alarm?.players.find(({ id }) => id === alarm.turnId);
@@ -48,9 +48,11 @@ export default function AlarmCards({ party, self, connected, send }) {
           <h2>{canStart ? '四人积分场' : `本轮点数 · ${alarm.target}`}</h2>
           {turn && <><span>轮到 {turn.nickname}</span><TurnClock key={alarm.actionId} remainingMs={alarm.remainingMs} /></>}
         </div>
-        <p>入场 {fee} 分 · 冠军独拿 {prize} 分 · 每桌回收 {fee * seats - prize} 分</p>
+        <p>入场 {fee} 分 · 冠军奖励 {prize} 分 · 主持人免扣免奖</p>
         {alarm?.result && <p role="status">
-          {alarm.result.winner} 获胜，获得 {prize} 分，净赚 {prize - fee} 分。
+          {alarm.result.winner} 获胜{alarm.result.points
+            ? `，获得 ${alarm.result.points} 分，净赚 ${alarm.result.points - alarm.fee} 分。`
+            : '，主持人免扣免奖。'}
         </p>}
         {alarm?.settling && <p role="status">正在保存冠军奖金…</p>}
         {reveal && <p role="status">
@@ -58,10 +60,22 @@ export default function AlarmCards({ party, self, connected, send }) {
             : `验牌「${reveal.cards.join('、')}」 · 桌面点数「${reveal.target}」 · ${reveal.nickname} 触发警报，${reveal.out ? '出局' : '继续留桌'}。`}
         </p>}
         {canStart ? <>
+          {isHost && (
+            <form key={fee} className="party-form" onSubmit={(event) => {
+              event.preventDefault();
+              const value = event.currentTarget.elements.entryFee.valueAsNumber;
+              send('party_alarm_set_fee', { fee: value });
+            }}>
+              <label>参赛积分 <input name="entryFee" type="number" min={1} max={maxFee} step={1}
+                required defaultValue={fee} disabled={!connected} /></label>
+              <button type="submit" disabled={!connected}>保存</button>
+            </form>
+          )}
           <p>四人确认后自动开桌并扣分。你的可用积分为 {balance}。</p>
+          {isHost && <p>修改参赛积分后，所有玩家需重新确认。</p>}
           <div className="party-toolbar">
             <button type="button" disabled={!connected || (!ready && balance !== '∞' && balance < fee)}
-              onClick={() => send('party_alarm_ready', { ready: !ready })}>
+              onClick={() => send('party_alarm_ready', { ready: !ready, fee })}>
               {ready ? '撤回确认' : `确认入场 · ${fee} 分`}
             </button>
           </div>
