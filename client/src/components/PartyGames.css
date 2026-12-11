@@ -254,6 +254,44 @@
 }
 .party-form input::placeholder { color: var(--party-muted); }
 .party-form button { flex: none; }
+.party-composer { position: relative; flex: none; }
+.party-emoji-picker {
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 calc(100% + .35rem);
+  max-width: 22rem;
+  padding: .5rem;
+  border: 1px solid var(--party-border);
+  border-radius: .65rem;
+  background: var(--party-option-fill);
+}
+.party-emoji-picker input {
+  width: 100%;
+  margin-bottom: .4rem;
+  padding: .25rem .4rem;
+  border: 1px solid var(--party-border);
+  border-radius: .4rem;
+}
+.party-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(3.5rem, 1fr));
+  gap: .3rem;
+  max-height: min(10rem, 25dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.party-emoji-grid button { display: grid; justify-items: center; min-width: 0; font-size: .72rem; }
+.party-emoji-grid img { width: 2.5rem; height: 2.5rem; object-fit: contain; }
+.party-emoji-grid p { grid-column: 1 / -1; }
+.party-chat-emoji {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 7rem;
+  margin-top: .25rem;
+  border-radius: .4rem;
+}
+.alarm-side > .party-roster { max-height: 15dvh; overflow: auto; }
 .bomb-stage { overflow: auto; overflow-wrap: anywhere; }
 .bomb-range { color: var(--party-accent); font-size: clamp(1.8rem, 5vw, 3rem); font-weight: 750; }
 .bomb-form { flex-wrap: wrap; align-items: flex-end; }

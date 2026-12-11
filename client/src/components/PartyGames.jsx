@@ -4,7 +4,7 @@ import { socket } from '../socket';
 import NumberBomb from './NumberBomb';
 import AlarmCards from './AlarmCards';
 import DeathStairs from './DeathStairs';
-import { ChatForm, Messages } from './PartyMessages';
+import { ChatForm, Messages, PublicChatForm } from './PartyMessages';
 import './PartyGames.css';
 
 const TITLES = { draw: '你画我猜', say: '你说我猜', bomb: '数字炸弹', alarm: '警报牌桌', stairs: '死亡阶梯' };
@@ -523,7 +523,7 @@ export default function PartyGames({
                 {round && <span>{round.winners.length} / {round.guessers.length} 人猜中</span>}
               </div>
               <Messages entries={party.wordMessages ?? []} placeholder="暂无聊天消息" />
-              <ChatForm key={mode} onSubmit={postPublicMessage} disabled={!connected}
+              <PublicChatForm key={mode} mode={mode} send={send} onSubmit={postPublicMessage} disabled={!connected}
                 placeholder={canGuess ? '输入聊天内容或答案' : '输入聊天内容'} />
             </section>
           </div>

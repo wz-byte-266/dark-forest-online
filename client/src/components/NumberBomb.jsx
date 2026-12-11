@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Flag } from 'lucide-react';
-import { ChatForm, Messages } from './PartyMessages';
+import { Messages, PublicChatForm } from './PartyMessages';
 
 const MODES = { casual: '娱乐模式', stake: '赌注模式' };
 const formatScore = (value) => value.toLocaleString('zh-CN', { maximumFractionDigits: 4 });
@@ -155,7 +155,7 @@ export default function NumberBomb({ party, self, connected, isHost, send }) {
             text: entry.kind === 'guess' ? `猜 ${entry.number} · 炸弹更${entry.higher ? '大' : '小'}`
               : entry.kind === 'hit' ? `猜中炸弹 ${entry.number}` : entry.text,
           }))} />
-          <ChatForm placeholder="发送公屏消息" disabled={!connected}
+          <PublicChatForm mode="bomb" send={send} placeholder="发送公屏消息" disabled={!connected}
             onSubmit={(text, done) => send('party_bomb_chat', { text }, done)} />
         </section>
       </div>

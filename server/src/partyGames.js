@@ -4,7 +4,9 @@ import { loadPartyWords, savePartyWords } from './partyWordStore.js';
 import { addBombMessage, bombView, endBomb, playBomb, startBomb } from './numberBomb.js';
 import { ALARM_FEE, ALARM_PRIZE, ALARM_SEATS, alarmView, playAlarm, startAlarm } from './alarmCards.js';
 import { STAIRS_RULES, playStairs, stairsView, startStairs } from './deathStairs.js';
+import { EMOJIS } from '../../client/src/data/emojis.js';
 
+const EMOJI_NAMES = new Set(EMOJIS.map(({ name }) => name));
 const MODES = ['draw', 'say'];
 const BOMB = 'bomb';
 const ALARM = 'alarm';
@@ -66,7 +68,7 @@ export function createPartyGames(io, findClient) {
         mode, { mode, ids: new Set(), words: [], customGroups: customGroups[mode], round: null, messages: [] },
       ]));
       room.partyGames[BOMB] = { mode: BOMB, ids: new Set(), words: [], round: null, bomb: null, messages: [] };
-      room.partyGames[ALARM] = { mode: ALARM, ids: new Set(), ready: new Set(), words: [], alarm: null };
+      room.partyGames[ALARM] = { mode: ALARM, ids: new Set(), ready: new Set(), words: [], alarm: null, messages: [] };
       room.partyGames[STAIRS] = { mode: STAIRS, ids: new Set(), words: [], stairs: null, messages: [] };
     }
     return room.partyGames;
@@ -118,6 +120,7 @@ export function createPartyGames(io, findClient) {
         alarm: alarmView(game.alarm, person.id),
         alarmRules: { fee: ALARM_FEE, prize: ALARM_PRIZE, seats: ALARM_SEATS },
         alarmReady: [...game.ready],
+        alarmMessages: game.messages,
       } : {}),
       ...(game && MODES.includes(game.mode) ? { wordMessages: game.messages } : {}),
       round: round ? {
@@ -179,6 +182,17 @@ export function createPartyGames(io, findClient) {
 
   function publishMessage(room, game, message) {
     board(room, game, 'party_message_append', { roomId: room.roomId, mode: game.mode, message });
+  }
+
+  function appendChat(room, game, person, content) {
+    const entry = { nickname: person.nickname, ...content };
+    if (game.mode === BOMB) {
+      addBombMessage(game, { kind: 'chat', ...entry });
+    } else {
+      game.messages.push({ id: randomUUID(), ...entry });
+      if (game.messages.length > 150) game.messages.shift();
+    }
+    publishMessage(room, game, game.messages.at(-1));
   }
 
   function finish(room, game, round) {
@@ -367,6 +381,17 @@ export function createPartyGames(io, findClient) {
       if (game.mode !== ALARM) return '请先进入警报牌桌';
       return playAlarm(game.alarm, person.id, payload, () => publish(room));
     }));
+    socket.on('party_alarm_chat', handle((room, game, person, { text }) => {
+      if (game.mode !== ALARM) return '请先进入警报牌桌';
+      if (typeof text !== 'string' || !text.trim()) return '请输入聊天内容';
+      if (text.length > 300) return '发言最多 300 个字符';
+      appendChat(room, game, person, { text: text.trim() });
+    }, { broadcast: false }));
+    socket.on('party_emoji_chat', handle((room, game, person, { mode, emojiName }) => {
+      if (mode !== game.mode) return '请先进入对应的小游戏';
+      if (!EMOJI_NAMES.has(emojiName)) return '未知表情包';
+      appendChat(room, game, person, { emojiName });
+    }, { broadcast: false }));
     socket.on('party_stairs_action', handle((room, game, person, payload) => {
       if (game.mode !== STAIRS) return '请先进入死亡阶梯';
       return playStairs(game.stairs, person.id, payload, () => publish(room));
@@ -375,10 +400,7 @@ export function createPartyGames(io, findClient) {
       if (game.mode !== STAIRS) return '请先进入死亡阶梯';
       if (typeof text !== 'string' || !text.trim()) return '请输入聊天内容';
       if (text.length > 300) return '发言最多 300 个字符';
-      const message = { id: randomUUID(), nickname: person.nickname, text: text.trim() };
-      game.messages.push(message);
-      if (game.messages.length > 150) game.messages.shift();
-      publishMessage(room, game, message);
+      appendChat(room, game, person, { text: text.trim() });
     }, { broadcast: false }));
     socket.on('party_finish_draw_round', handle((room, game, person) => {
       const round = game.round;
@@ -396,8 +418,7 @@ export function createPartyGames(io, findClient) {
       if (game.mode !== BOMB) return '请先进入数字炸弹';
       if (typeof text !== 'string' || !text.trim()) return '请输入聊天内容';
       if (text.length > 300) return '发言最多 300 个字符';
-      addBombMessage(game, { kind: 'chat', nickname: person.nickname, text: text.trim() });
-      publishMessage(room, game, game.messages.at(-1));
+      appendChat(room, game, person, { text: text.trim() });
     }, { broadcast: false }));
     socket.on('party_get_word_bank', handle((room, _game, person) => {
       if (person !== room.host) return '仅主持人可管理题库';
@@ -457,10 +478,7 @@ export function createPartyGames(io, findClient) {
       const message = round && !round.finished
         ? clean.replaceAll(round.answer, '*'.repeat(round.answerLength))
         : clean;
-      const entry = { id: randomUUID(), nickname: person.nickname, text: message };
-      game.messages.push(entry);
-      if (game.messages.length > 150) game.messages.shift();
-      publishMessage(room, game, entry);
+      appendChat(room, game, person, { text: message });
     }, { broadcast: false }));
     socket.on('party_message', handle((room, game, person, { text }) => {
       const round = game.round;

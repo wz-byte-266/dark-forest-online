@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChatForm, Messages } from './PartyMessages';
+import { Messages, PublicChatForm } from './PartyMessages';
 
 const STATUS = { playing: '在场', bomb: '踩雷出局', cashed: '已兑现', timeout: '超时出局', winner: '抵达终点', finished: '对局结束' };
 const SIDES = ['左砖', '右砖'];
@@ -129,7 +129,7 @@ export default function DeathStairs({ party, self, connected, isHost, send }) {
         <section className="party-guesses party-glass" aria-label="公屏聊天">
           <div className="party-stage-heading"><h2>公屏</h2></div>
           <Messages entries={stairsMessages} placeholder="暂无聊天消息" />
-          <ChatForm placeholder="输入聊天内容" disabled={!connected}
+          <PublicChatForm mode="stairs" send={send} placeholder="输入聊天内容" disabled={!connected}
             onSubmit={(text, done) => send('party_stairs_chat', { text }, done)} />
         </section>
       </div>

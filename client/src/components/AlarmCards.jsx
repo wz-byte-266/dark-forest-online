@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Messages, PublicChatForm } from './PartyMessages';
 
 function TurnClock({ remainingMs }) {
   const [seconds, setSeconds] = useState(Math.ceil(remainingMs / 1000));
@@ -33,7 +34,7 @@ function Hand({ hand, canPlay, canChallenge, target, act }) {
 }
 
 export default function AlarmCards({ party, self, connected, send }) {
-  const { alarm, alarmReady, alarmRules: { fee, prize, seats }, members, balance, canStart } = party;
+  const { alarm, alarmReady, alarmMessages = [], alarmRules: { fee, prize, seats }, members, balance, canStart } = party;
   const ready = alarmReady.includes(self.id);
   const myTurn = connected && alarm?.turnId === self.id;
   const turn = alarm?.players.find(({ id }) => id === alarm.turnId);
@@ -77,19 +78,27 @@ export default function AlarmCards({ party, self, connected, send }) {
           <p>同一个人的警报出局概率依次为 25%、50%、75%、100%。每次查验后重新发牌。行动限时 45 秒，超时出局，最后留桌的人获胜。</p>
         </details>
       </section>
-      <aside className="party-roster party-glass">
-        <h2>牌桌成员</h2>
-        <ul className="alarm-roster">
-          {members.map((member) => {
-            const player = alarm?.players.find(({ id }) => id === member.id);
-            return <li key={member.id}>
-              <strong>{member.nickname}</strong>
-              <span>{!member.connected ? '离线' : canStart ? (alarmReady.includes(member.id) ? '已确认' : '等待确认')
-                : player?.out ? '已出局' : `${player?.count ?? 0} 张牌 · 警报 ${player?.alarms ?? 0} 次`}</span>
-            </li>;
-          })}
-        </ul>
-      </aside>
+      <div className="party-side alarm-side">
+        <aside className="party-roster party-glass">
+          <h2>牌桌成员</h2>
+          <ul className="alarm-roster">
+            {members.map((member) => {
+              const player = alarm?.players.find(({ id }) => id === member.id);
+              return <li key={member.id}>
+                <strong>{member.nickname}</strong>
+                <span>{!member.connected ? '离线' : canStart ? (alarmReady.includes(member.id) ? '已确认' : '等待确认')
+                  : player?.out ? '已出局' : `${player?.count ?? 0} 张牌 · 警报 ${player?.alarms ?? 0} 次`}</span>
+              </li>;
+            })}
+          </ul>
+        </aside>
+        <section className="party-guesses party-glass" aria-label="警报牌桌公屏">
+          <div className="party-stage-heading"><h2>公屏</h2></div>
+          <Messages entries={alarmMessages} placeholder="暂无聊天消息" />
+          <PublicChatForm mode="alarm" send={send} placeholder="输入聊天内容" disabled={!connected}
+            onSubmit={(text, done) => send('party_alarm_chat', { text }, done)} />
+        </section>
+      </div>
     </div>
   );
 }
