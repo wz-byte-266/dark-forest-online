@@ -126,8 +126,8 @@ app.post('/api/shop/buy', (req, res) => {
 
 app.post('/api/shop/theme-draw', (req, res) => {
   try {
-    const { nickname, targetId, count, poolId } = req.body || {};
-    const result = drawTheme(nickname, targetId, count, poolId);
+    const { nickname, targetId, count, poolId, ageConfirmed } = req.body || {};
+    const result = drawTheme(nickname, targetId, count, poolId, ageConfirmed);
     if (result.error) return res.status(400).json({ ok: false, error: result.error });
     res.json(result);
   } catch (err) {

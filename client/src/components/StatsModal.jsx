@@ -1,6 +1,8 @@
+import NsfwWallpaper from './NsfwWallpaper';
+import { NSFW_WALLPAPER_BY_ID } from '../data/nsfwWallpapers';
 import { getProfileSkinClass } from '../cosmetics.js';
 import ProfileMeteors from './ProfileMeteors.jsx';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Trophy,
   Award,
@@ -41,9 +43,77 @@ const RARITY_STYLES = {
   },
 };
 
+const WALLPAPER_POOLS = {
+  theme: { id: 'permanent', key: 'themePool' },
+  limited: { id: 'limited', key: 'limitedThemePool' },
+  nsfw: { id: 'nsfw', key: 'nsfwThemePool' },
+};
+
+const NSFW_ACKNOWLEDGMENT = '我知晓所有壁纸为AI生成的虚拟创作，仅供内部娱乐，我不会外传所有壁纸内容，我不会因为xp不合辱骂攻击作者。';
+
+function NsfwAcknowledgmentDialog({ onCancel, onConfirm }) {
+  const dialogRef = useRef(null);
+  const titleId = useId();
+  const instructionsId = useId();
+  const [typed, setTyped] = useState('');
+  const matches = typed === NSFW_ACKNOWLEDGMENT;
+  const blockClipboard = (event) => event.preventDefault();
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      aria-describedby={instructionsId}
+      onCancel={(event) => {
+        event.preventDefault();
+        onCancel();
+      }}
+      className="fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-amber-400/40 bg-slate-900 p-5 text-slate-100 backdrop:bg-slate-950/80"
+    >
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (matches) onConfirm();
+        }}
+      >
+        <h2 id={titleId} className="text-lg font-semibold">NSFW 壁纸卡池声明</h2>
+        <p id={instructionsId} className="text-sm text-slate-300">请手动输入下方完整声明（含标点），确认后进入卡池。</p>
+        <p onCopy={blockClipboard} onDragStart={blockClipboard} className="select-none rounded-lg bg-slate-950 p-3 text-sm leading-relaxed text-amber-100">
+          {NSFW_ACKNOWLEDGMENT}
+        </p>
+        <label className="block space-y-1 text-sm">
+          <span>手动输入声明</span>
+          <textarea
+            autoFocus
+            rows={3}
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+            onPaste={blockClipboard}
+            onDrop={blockClipboard}
+            spellCheck={false}
+            className="block w-full resize-y rounded-lg border border-slate-600 bg-slate-950 p-2"
+          />
+        </label>
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onCancel} className="rounded-lg border border-slate-600 px-4 py-2 text-sm">取消</button>
+          <button type="submit" disabled={!matches} className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold disabled:opacity-50">确认并进入</button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
 const SHOP_CATEGORIES = [
   { id: 'theme', label: '壁纸常驻池', icon: Palette },
   { id: 'limited', label: '壁纸限定池', icon: Palette },
+  { id: 'nsfw', label: 'NSFW 壁纸卡池', icon: Palette },
   { id: 'card', label: '手牌美化', icon: Layers },
   { id: 'profile', label: '玩家名片美化', icon: User },
 ];
@@ -62,9 +132,11 @@ function formatTime(ts) {
   }
 }
 
-function WallpaperCover({ itemId, className }) {
+function WallpaperCover({ itemId, className, owned = false }) {
+  const nsfwWallpaper = NSFW_WALLPAPER_BY_ID.get(itemId);
   return (
     <div className={`df-theme-cover ${className}`} data-art={itemId} aria-hidden="true">
+      {nsfwWallpaper && <NsfwWallpaper wallpaper={nsfwWallpaper} blurred={!owned} />}
       {itemId === 'theme_macaron_day' && (
         <div className="df-macaron-cover-map">
           <span />
@@ -97,7 +169,15 @@ export default function StatsModal({
   // 商城状态
   const [shopData, setShopData] = useState(null);
   const [shopLoading, setShopLoading] = useState(false);
-  const [shopFilter, setShopFilter] = useState('theme');
+  const [selectedShopFilter, setShopFilter] = useState('theme');
+  const [acknowledgedNsfwFor, setAcknowledgedNsfwFor] = useState(null);
+  const [pendingNsfwFor, setPendingNsfwFor] = useState(null);
+  const lowerCurrent = currentNickname.trim().toLowerCase();
+  const nsfwAcknowledgmentKey = `nsfw-wallpaper-acknowledgment:${lowerCurrent}`;
+  const shopFilter = selectedShopFilter === 'nsfw' && acknowledgedNsfwFor !== nsfwAcknowledgmentKey
+    ? 'theme'
+    : selectedShopFilter;
+  const [ageConfirmedFor, setAgeConfirmedFor] = useState(null);
   const [themeSelections, setThemeSelections] = useState({});
   const [shopActionLoading, setShopActionLoading] = useState('');
   const [shopFeedback, setShopFeedback] = useState({ type: '', text: '' });
@@ -145,6 +225,8 @@ export default function StatsModal({
     if (open) {
       setTab(initialTab);
       setShopFilter('theme');
+      setPendingNsfwFor(null);
+      setAgeConfirmedFor(null);
       setPreviewOverride({ theme: null, card: null });
       setShopFeedback({ type: '', text: '' });
       fetchStats();
@@ -154,17 +236,24 @@ export default function StatsModal({
     }
   }, [open, initialTab]);
 
+  const unlockedCosmetics = shopData?.profile?.nickname?.toLowerCase() === currentNickname.trim().toLowerCase()
+    ? shopData?.profile?.unlockedCosmetics
+    : undefined;
+
   useEffect(() => {
     if (!open || !onPreviewCosmetics) return;
     if (previewOverride.theme || previewOverride.card) {
       onPreviewCosmetics({
         theme: previewOverride.theme || equippedCosmetics.theme || 'theme_default',
         card: previewOverride.card || equippedCosmetics.card || 'card_default',
+        ...(NSFW_WALLPAPER_BY_ID.has(previewOverride.theme) && {
+          blurNsfwWallpaper: !unlockedCosmetics?.includes(previewOverride.theme),
+        }),
       });
     } else {
       onPreviewCosmetics(null);
     }
-  }, [open, previewOverride, equippedCosmetics, onPreviewCosmetics]);
+  }, [open, previewOverride, equippedCosmetics, onPreviewCosmetics, unlockedCosmetics]);
 
   useEffect(() => {
     if (!data?.leaderboard) return;
@@ -186,13 +275,20 @@ export default function StatsModal({
   }, [data, selectedPlayerKey]);
 
   const handleDrawTheme = async (count) => {
+    if (isNsfwPool && !ageConfirmed) return;
     setShopActionLoading(`theme-draw-${count}`);
     setShopFeedback({ type: '', text: '' });
     try {
       const res = await fetch('/api/shop/theme-draw', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nickname: currentNickname.trim(), targetId, count, poolId: isLimitedPool ? 'limited' : 'permanent' }),
+        body: JSON.stringify({
+          nickname: currentNickname.trim(),
+          targetId,
+          count,
+          poolId: wallpaperPool.id,
+          ...(isNsfwPool && { ageConfirmed }),
+        }),
       });
       const json = await res.json();
       if (!res.ok || !json.ok) throw new Error(json.error || '抽卡失败');
@@ -245,7 +341,7 @@ export default function StatsModal({
   };
 
   const handleEquipItem = async (item) => {
-    if (isHost) {
+    if (isHost && !item.nsfw) {
       const nextEquipped = {
         theme: equippedCosmetics?.theme || 'theme_default',
         card: equippedCosmetics?.card || 'card_default',
@@ -293,6 +389,34 @@ export default function StatsModal({
     }));
   };
 
+  const selectShopFilter = (id) => {
+    if (id === 'nsfw' && acknowledgedNsfwFor !== nsfwAcknowledgmentKey) {
+      let saved;
+      try {
+        saved = localStorage.getItem(nsfwAcknowledgmentKey);
+      } catch {
+        // 确认仍可在当前商城会话内生效。
+      }
+      if (saved !== NSFW_ACKNOWLEDGMENT) {
+        setPendingNsfwFor(nsfwAcknowledgmentKey);
+        return;
+      }
+      setAcknowledgedNsfwFor(nsfwAcknowledgmentKey);
+    }
+    setShopFilter(id);
+  };
+
+  const confirmNsfwAcknowledgment = () => {
+    try {
+      localStorage.setItem(nsfwAcknowledgmentKey, NSFW_ACKNOWLEDGMENT);
+    } catch {
+      // 当前商城会话仍可进入卡池。
+    }
+    setAcknowledgedNsfwFor(nsfwAcknowledgmentKey);
+    setPendingNsfwFor(null);
+    setShopFilter('nsfw');
+  };
+
   if (!open) return null;
 
   if (previewOverride.theme) {
@@ -314,31 +438,41 @@ export default function StatsModal({
   }
 
   const endingsList = data?.endingMeta ? Object.values(data.endingMeta) : [];
-  const lowerCurrent = (currentNickname || '').trim().toLowerCase();
   const catalog = shopData?.catalog || [];
   const defaultProfile = catalog.find((item) => item.id === 'profile_default');
-  const isLimitedPool = shopFilter === 'limited';
-  const isWallpaperPool = shopFilter === 'theme' || isLimitedPool;
-  const shopItems = catalog.filter((item) => (isLimitedPool
-    ? item.type === 'theme' && item.limited
-    : item.type === shopFilter && !item.limited && item !== defaultProfile)
-    && (!isWallpaperPool || shopData.profile.unlockedCosmetics.includes(item.id)));
-  const poolKey = isLimitedPool ? 'limitedThemePool' : 'themePool';
+  const wallpaperPool = WALLPAPER_POOLS[shopFilter];
+  const isWallpaperPool = Boolean(wallpaperPool);
+  const isNsfwPool = shopFilter === 'nsfw';
+  const ageConfirmed = ageConfirmedFor === lowerCurrent;
+  const poolKey = wallpaperPool?.key;
   const pool = shopData?.[poolKey];
   const poolProfile = shopData?.profile[poolKey];
+  const shopItems = catalog.filter((item) => isWallpaperPool
+    ? (!isNsfwPool || ageConfirmed)
+      && (pool?.itemIds.includes(item.id) || (shopFilter === 'theme' && item.id === 'theme_default'))
+      && unlockedCosmetics?.includes(item.id)
+    : item.type === shopFilter && item !== defaultProfile);
   const selectionKey = `${poolKey}:${lowerCurrent}`;
   const selectedThemeId = themeSelections[selectionKey] ?? poolProfile?.targetId;
   const targetId = !pool?.itemIds.includes(selectedThemeId)
     ? pool?.itemIds[0]
     : selectedThemeId;
   const targetTheme = catalog.find((item) => item.id === targetId);
-  const vouchers = (shopData?.profile.themePool?.vouchers ?? 0) + (shopData?.profile.limitedThemePool?.vouchers ?? 0);
+  const ownsTarget = unlockedCosmetics?.includes(targetId);
+  const vouchers = Object.values(WALLPAPER_POOLS).reduce(
+    (total, { key }) => total + (shopData?.profile[key]?.vouchers ?? 0), 0);
   const history = poolProfile?.history ?? [];
   const lastHit = poolProfile?.lastHit ?? history.findLast((batch) => batch.hits.length)?.hits.at(-1);
   const themeName = (id) => catalog.find((item) => item.id === id)?.name ?? id;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm p-3 sm:p-4">
+      {pendingNsfwFor === nsfwAcknowledgmentKey && (
+        <NsfwAcknowledgmentDialog
+          onCancel={() => setPendingNsfwFor(null)}
+          onConfirm={confirmNsfwAcknowledgment}
+        />
+      )}
       <div className="df-themed-panel flex w-full max-w-3xl max-h-[90dvh] flex-col rounded-2xl border border-cyan-500/40 bg-slate-900 shadow-2xl shadow-cyan-950/40 overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3 shrink-0">
@@ -626,7 +760,7 @@ export default function StatsModal({
                     key={id}
                     type="button"
                     aria-pressed={shopFilter === id}
-                    onClick={() => setShopFilter(id)}
+                    onClick={() => selectShopFilter(id)}
                     className="flex items-center gap-1.5 rounded-lg border border-slate-700 px-2.5 py-2 text-xs text-slate-300 aria-pressed:border-violet-400/60 aria-pressed:bg-violet-400/15 aria-pressed:text-violet-100 cursor-pointer"
                   >
                     <Icon className="size-3.5" /> {label}
@@ -643,13 +777,30 @@ export default function StatsModal({
                   </button>
                 )}
               </div>
+              {isNsfwPool && (
+                <section className="space-y-2 rounded-xl border border-amber-400/40 bg-amber-950/30 p-4 text-sm text-amber-100">
+                  <h3 className="font-semibold">18+ 内容声明</h3>
+                  <p>本卡池涉及 NSFW 成人内容，仅供内部分享与查看，禁止对外传播淫秽色情内容。图片内容不代表作者的世界观、人生观或价值观。抽取前须确认已年满 18 周岁。</p>
+                  <label className="flex w-fit cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={ageConfirmed}
+                      onChange={(event) => setAgeConfirmedFor(event.target.checked ? lowerCurrent : null)}
+                    />
+                    我确认已年满 18 周岁
+                  </label>
+                </section>
+              )}
               {isWallpaperPool && pool && poolProfile && !shopLoading && (
                 <section className="space-y-3 rounded-xl border border-violet-500/40 bg-violet-950/30 p-4 text-sm text-slate-200">
-                  {targetTheme && (
+                  {targetTheme && (!isNsfwPool || ageConfirmed) && (
                     <div className="relative isolate overflow-hidden rounded-lg">
-                      <WallpaperCover itemId={targetTheme.id} className="aspect-[16/8]" />
+                      <WallpaperCover itemId={targetTheme.id} className="aspect-[16/8]" owned={ownsTarget} />
                       <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-t from-slate-950 via-slate-950/75 to-transparent px-3 pb-3 pt-8">
-                        <h3 className="text-lg font-bold text-white">{targetTheme.name}</h3>
+                        <div>
+                          <h3 className="text-lg font-bold text-white">{targetTheme.name}</h3>
+                          {isNsfwPool && !ownsTarget && <p className="text-xs text-slate-200">抽中后解锁清晰壁纸</p>}
+                        </div>
                         <div className="flex flex-wrap gap-2">
                           <button
                             type="button"
@@ -658,7 +809,7 @@ export default function StatsModal({
                           >
                             <Eye className="size-3.5" /> 预览
                           </button>
-                          {isHost && equippedCosmetics.theme !== targetTheme.id && (
+                          {isHost && (!isNsfwPool || ownsTarget) && equippedCosmetics.theme !== targetTheme.id && (
                             <button
                               type="button"
                               onClick={() => handleEquipItem(targetTheme)}
@@ -672,7 +823,7 @@ export default function StatsModal({
                     </div>
                   )}
                   <div className="flex flex-wrap items-end gap-3">
-                    {pool.itemIds.length > 1 && <label className="flex flex-1 flex-col gap-1">
+                    {pool.itemIds.length > 1 && (!isNsfwPool || ageConfirmed) && <label className="flex flex-1 flex-col gap-1">
                       目标壁纸
                       <select
                         value={targetId}
@@ -689,7 +840,8 @@ export default function StatsModal({
                       <button
                         key={count}
                         type="button"
-                        disabled={!lowerCurrent || !targetId || Boolean(shopActionLoading) || shopData.profile.points < pool.cost * count}
+                        disabled={!lowerCurrent || !targetId || (isNsfwPool && !ageConfirmed)
+                          || Boolean(shopActionLoading) || shopData.profile.points < pool.cost * count}
                         onClick={() => handleDrawTheme(count)}
                         className="min-h-9 rounded-lg bg-violet-700 px-4 font-semibold text-white hover:bg-violet-600 disabled:opacity-50 cursor-pointer"
                       >
@@ -710,7 +862,7 @@ export default function StatsModal({
                   <p>兑换券 {vouchers} 张（暂不可使用）</p>
                   <p className="text-xs leading-relaxed text-slate-400">
                     第 {pool.softPity} 抽起逐抽提升出壁纸概率，第 {pool.hardPity} 抽必出壁纸。
-                    {isLimitedPool
+                    {shopFilter !== 'theme'
                       ? `小保底有 50% 概率随机抽到一款常驻池壁纸。歪卡后，下次出壁纸必为目标，从零开始最多 ${pool.hardPity * 2} 抽获得目标。切换目标保留保底进度。`
                       : '抽到其他壁纸后，下次出壁纸必为目标。切换目标保留保底进度。'}
                   </p>
@@ -745,7 +897,11 @@ export default function StatsModal({
                 <button type="button" onClick={fetchShop} className="text-sm text-cyan-300 underline cursor-pointer">
                   重新加载商城
                 </button>
-              ) : shopItems.length === 0 ? (
+              ) : isNsfwPool && !pool?.itemIds.length ? (
+                <p className="rounded-xl border border-dashed border-slate-700 py-10 text-center text-sm text-slate-400">
+                  此卡池暂无上架壁纸
+                </p>
+              ) : isNsfwPool && !ageConfirmed ? null : shopItems.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-slate-700 py-10 text-center text-sm text-slate-400">
                   {isWallpaperPool ? '尚未获得此卡池的壁纸' : '暂无可用装扮'}
                 </p>
@@ -753,11 +909,11 @@ export default function StatsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   {shopItems.map((item) => {
                     const equipped = equippedCosmetics[item.type] === item.id;
-                    const owned = isHost || shopData.profile.unlockedCosmetics.includes(item.id);
+                    const owned = (!item.nsfw && isHost) || unlockedCosmetics?.includes(item.id);
                     return (
                       <article key={item.id} className="flex flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-950/70">
                         {item.type === 'theme' ? (
-                          <WallpaperCover itemId={item.id} className="aspect-[16/7]" />
+                          <WallpaperCover itemId={item.id} className="aspect-[16/7]" owned={owned} />
                         ) : (
                           <div className="df-theme-cover flex aspect-[16/7] items-center justify-center" aria-hidden="true">
                             {item.type === 'card' ? (

@@ -17,6 +17,8 @@ import ChatDrawer from './components/ChatDrawer';
 import DanmakuLayer from './components/DanmakuLayer';
 import MusicPlayer from './components/MusicPlayer';
 import StatsModal from './components/StatsModal';
+import NsfwWallpaper from './components/NsfwWallpaper';
+import { NSFW_WALLPAPER_BY_ID } from './data/nsfwWallpapers';
 import PartyGames from './components/PartyGames';
 import Roulette from './roulette/App';
 import videoWallpaper from './assets/theme-backgrounds/video-test.mp4';
@@ -112,7 +114,17 @@ export default function App() {
   const equippedCosmetics = cosmeticsProfile.equippedCosmetics;
   const [previewCosmetics, setPreviewCosmetics] = useState(null);
   const activeCosmetics = previewCosmetics || equippedCosmetics;
-  const wallpaper = activeCosmetics.theme === 'theme_video_test' && <VideoWallpaper />;
+  const nsfwWallpaper = NSFW_WALLPAPER_BY_ID.get(activeCosmetics.theme);
+  const playerNickname = gameState?.self?.nickname;
+  const wallpaper = nsfwWallpaper ? (
+    <NsfwWallpaper
+      wallpaper={nsfwWallpaper}
+      blurred={previewCosmetics?.blurNsfwWallpaper ?? Boolean(
+        playerNickname && playerNickname.toLowerCase() !== cosmeticsProfile.nickname.toLowerCase()
+      )}
+      className="df-nsfw-wallpaper-fixed"
+    />
+  ) : activeCosmetics.theme === 'theme_video_test' && <VideoWallpaper />;
   const [showBlurSettings, setShowBlurSettings] = useState(false);
   const [blurSettings, setBlurSettings] = useState(loadBlurSettings);
   const blurValues = Object.fromEntries(BLUR_AREAS.map(({ id, defaultBlur, shatteredBlur }) => [

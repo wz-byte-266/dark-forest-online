@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { randomInt } from 'node:crypto';
 import { fileURLToPath } from 'url';
+import { NSFW_WALLPAPERS } from '../../client/src/data/nsfwWallpapers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -190,6 +191,7 @@ export const DEFAULT_EQUIPPED_COSMETICS = {
 };
 
 export const COSMETICS_CATALOG = [
+  ...NSFW_WALLPAPERS.map(({ id, name }) => ({ id, name, type: 'theme', nsfw: true })),
   {
     id: 'theme_crow_and_church',
     type: 'theme',
@@ -391,13 +393,20 @@ export const COSMETICS_CATALOG = [
 
 const COSMETIC_BY_ID = new Map(COSMETICS_CATALOG.map((item) => [item.id, item]));
 const THEME_POOL = COSMETICS_CATALOG.filter((item) =>
-  item.type === 'theme' && !item.limited && item.id !== DEFAULT_EQUIPPED_COSMETICS.theme);
-const LIMITED_THEMES = COSMETICS_CATALOG.filter((item) => item.type === 'theme' && item.limited);
+  item.type === 'theme' && !item.limited && !item.nsfw && item.id !== DEFAULT_EQUIPPED_COSMETICS.theme);
+const LIMITED_THEMES = COSMETICS_CATALOG.filter((item) => item.type === 'theme' && item.limited && !item.nsfw);
+const NSFW_THEMES = COSMETICS_CATALOG.filter((item) => item.type === 'theme' && item.nsfw);
 const THEME_DRAW_COST = 1;
 const THEME_DRAW_COUNTS = [1, 10];
 const THEME_HISTORY_LIMIT = 50;
 const PERMANENT_PITY = { hardPity: 65, softPity: 51, increase: 65 };
 const LIMITED_PITY = { hardPity: 90, softPity: 81, increase: 600 };
+
+const WALLPAPER_POOLS = new Map([
+  ['permanent', { key: 'themePool', targets: THEME_POOL, pity: PERMANENT_PITY }],
+  ['limited', { key: 'limitedThemePool', targets: LIMITED_THEMES, pity: LIMITED_PITY }],
+  ['nsfw', { key: 'nsfwThemePool', targets: NSFW_THEMES, pity: LIMITED_PITY }],
+]);
 
 function themeDropChance(drawNumber, pity) {
   if (drawNumber >= pity.hardPity) return 10000;
@@ -837,13 +846,14 @@ export function getStatsOverview() {
 }
 
 function buildPlayerShopProfile(cleanName, rec) {
+  const pools = Object.fromEntries(Array.from(WALLPAPER_POOLS.values(), ({ key, pity }) =>
+    [key, buildThemePoolProfile(rec?.[key], pity)]));
   if (!rec) {
     return {
       nickname: cleanName,
       points: 0,
       totalPointsEarned: 0,
-      themePool: buildThemePoolProfile(),
-      limitedThemePool: buildThemePoolProfile(null, LIMITED_PITY),
+      ...pools,
       unlockedCosmetics: [...Object.values(DEFAULT_EQUIPPED_COSMETICS)],
       equippedCosmetics: { ...DEFAULT_EQUIPPED_COSMETICS },
     };
@@ -853,8 +863,7 @@ function buildPlayerShopProfile(cleanName, rec) {
     nickname: rec.nickname || cleanName,
     points: rec.points || 0,
     totalPointsEarned: rec.totalPointsEarned || 0,
-    themePool: buildThemePoolProfile(rec.themePool),
-    limitedThemePool: buildThemePoolProfile(rec.limitedThemePool, LIMITED_PITY),
+    ...pools,
     unlockedCosmetics: [...rec.unlockedCosmetics],
     equippedCosmetics: { ...rec.equippedCosmetics },
   };
@@ -866,20 +875,13 @@ export function getShopData(nickname = '') {
   const rec = key ? store.players[key] : null;
   return {
     catalog: COSMETICS_CATALOG,
-    themePool: {
-      itemIds: THEME_POOL.map((item) => item.id),
+    ...Object.fromEntries(Array.from(WALLPAPER_POOLS.values(), ({ key, targets, pity }) => [key, {
+      itemIds: targets.map((item) => item.id),
       cost: THEME_DRAW_COST,
       drawCounts: THEME_DRAW_COUNTS,
-      softPity: PERMANENT_PITY.softPity,
-      hardPity: PERMANENT_PITY.hardPity,
-    },
-    limitedThemePool: {
-      itemIds: LIMITED_THEMES.map((item) => item.id),
-      cost: THEME_DRAW_COST,
-      drawCounts: THEME_DRAW_COUNTS,
-      softPity: LIMITED_PITY.softPity,
-      hardPity: LIMITED_PITY.hardPity,
-    },
+      softPity: pity.softPity,
+      hardPity: pity.hardPity,
+    }])),
     pointsConfig: POINTS_CONFIG,
     profile: buildPlayerShopProfile(cleanName, rec),
   };
@@ -896,7 +898,7 @@ export function buyCosmetic(nickname, itemId) {
 
   const item = COSMETIC_BY_ID.get(itemId);
   if (!item) return { error: '商品不存在' };
-  if (item.limited || THEME_POOL.includes(item)) return { error: '请在对应的壁纸卡池获取该装扮' };
+  if (item.limited || item.nsfw || THEME_POOL.includes(item)) return { error: '请在对应的壁纸卡池获取该装扮' };
 
   const rec = getOrCreatePlayerRecord(cleanName);
   if (rec.unlockedCosmetics.includes(item.id)) {
@@ -921,18 +923,18 @@ export function buyCosmetic(nickname, itemId) {
   };
 }
 
-export function drawTheme(nickname, targetId, count = 1, poolId = 'permanent') {
+export function drawTheme(nickname, targetId, count = 1, poolId = 'permanent', ageConfirmed = false) {
   const cleanName = typeof nickname === 'string' ? nickname.trim() : '';
   if (!cleanName) return { error: '请先输入玩家昵称' };
+  const pool = WALLPAPER_POOLS.get(poolId);
+  if (!pool) return { error: '壁纸卡池不存在' };
+  if (poolId === 'nsfw' && ageConfirmed !== true) return { error: '请先确认已年满 18 周岁' };
+  const { key: poolKey, targets, pity } = pool;
+  if (!targets.length) return { error: '此卡池暂无上架壁纸' };
   const target = COSMETIC_BY_ID.get(targetId);
-  if (poolId !== 'permanent' && poolId !== 'limited') return { error: '壁纸卡池不存在' };
-  const limited = poolId === 'limited';
-  const targets = limited ? LIMITED_THEMES : THEME_POOL;
   if (!targets.includes(target)) {
     return { error: '请选择当前卡池中的目标壁纸' };
   }
-  const poolKey = limited ? 'limitedThemePool' : 'themePool';
-  const pity = limited ? LIMITED_PITY : PERMANENT_PITY;
   if (!THEME_DRAW_COUNTS.includes(count)) return { error: '请选择单抽或十连' };
   const cost = THEME_DRAW_COST * count;
   if (getPointsBalance(cleanName) < cost) return { error: `积分不足，需要 ${cost} 积分` };

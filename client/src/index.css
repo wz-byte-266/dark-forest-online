@@ -193,6 +193,43 @@
   background: radial-gradient(ellipse, #17243e, #050917 72%);
 }
 
+.df-theme-cover:has(.df-nsfw-wallpaper) {
+  position: relative;
+}
+
+.df-nsfw-wallpaper {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.df-nsfw-wallpaper img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.df-nsfw-wallpaper[data-blurred="true"] img {
+  filter: blur(clamp(8px, 1.5vmin, 18px)) brightness(0.92);
+  transform: scale(1.07);
+}
+
+[data-theme^="theme_nsfw_"] #root {
+  isolation: isolate;
+  background: #020617;
+}
+
+[data-theme^="theme_nsfw_"] .df-app-bg {
+  background: transparent;
+}
+
+.df-nsfw-wallpaper-fixed {
+  position: fixed;
+  z-index: -1;
+}
+
 .df-theme-cover[data-art="theme_video_test"] {
   background: url("./assets/theme-backgrounds/video-test.jpg") center / cover no-repeat #020617;
 }
