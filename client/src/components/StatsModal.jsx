@@ -247,13 +247,13 @@ export default function StatsModal({
         theme: previewOverride.theme || equippedCosmetics.theme || 'theme_default',
         card: previewOverride.card || equippedCosmetics.card || 'card_default',
         ...(NSFW_WALLPAPER_BY_ID.has(previewOverride.theme) && {
-          blurNsfwWallpaper: !unlockedCosmetics?.includes(previewOverride.theme),
+          blurNsfwWallpaper: !isHost && !unlockedCosmetics?.includes(previewOverride.theme),
         }),
       });
     } else {
       onPreviewCosmetics(null);
     }
-  }, [open, previewOverride, equippedCosmetics, onPreviewCosmetics, unlockedCosmetics]);
+  }, [open, previewOverride, equippedCosmetics, onPreviewCosmetics, unlockedCosmetics, isHost]);
 
   useEffect(() => {
     if (!data?.leaderboard) return;
@@ -341,7 +341,7 @@ export default function StatsModal({
   };
 
   const handleEquipItem = async (item) => {
-    if (isHost && !item.nsfw) {
+    if (isHost) {
       const nextEquipped = {
         theme: equippedCosmetics?.theme || 'theme_default',
         card: equippedCosmetics?.card || 'card_default',
@@ -458,7 +458,7 @@ export default function StatsModal({
     ? pool?.itemIds[0]
     : selectedThemeId;
   const targetTheme = catalog.find((item) => item.id === targetId);
-  const ownsTarget = unlockedCosmetics?.includes(targetId);
+  const canViewTarget = isHost || unlockedCosmetics?.includes(targetId);
   const vouchers = Object.values(WALLPAPER_POOLS).reduce(
     (total, { key }) => total + (shopData?.profile[key]?.vouchers ?? 0), 0);
   const history = poolProfile?.history ?? [];
@@ -795,11 +795,11 @@ export default function StatsModal({
                 <section className="space-y-3 rounded-xl border border-violet-500/40 bg-violet-950/30 p-4 text-sm text-slate-200">
                   {targetTheme && (!isNsfwPool || ageConfirmed) && (
                     <div className="relative isolate overflow-hidden rounded-lg">
-                      <WallpaperCover itemId={targetTheme.id} className="aspect-[16/8]" owned={ownsTarget} />
+                      <WallpaperCover itemId={targetTheme.id} className="aspect-[16/8]" owned={canViewTarget} />
                       <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-t from-slate-950 via-slate-950/75 to-transparent px-3 pb-3 pt-8">
                         <div>
                           <h3 className="text-lg font-bold text-white">{targetTheme.name}</h3>
-                          {isNsfwPool && !ownsTarget && <p className="text-xs text-slate-200">抽中后解锁清晰壁纸</p>}
+                          {isNsfwPool && !canViewTarget && <p className="text-xs text-slate-200">抽中后解锁清晰壁纸</p>}
                         </div>
                         <div className="flex flex-wrap gap-2">
                           <button
@@ -809,7 +809,7 @@ export default function StatsModal({
                           >
                             <Eye className="size-3.5" /> 预览
                           </button>
-                          {isHost && (!isNsfwPool || ownsTarget) && equippedCosmetics.theme !== targetTheme.id && (
+                          {isHost && equippedCosmetics.theme !== targetTheme.id && (
                             <button
                               type="button"
                               onClick={() => handleEquipItem(targetTheme)}
@@ -909,7 +909,7 @@ export default function StatsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   {shopItems.map((item) => {
                     const equipped = equippedCosmetics[item.type] === item.id;
-                    const owned = (!item.nsfw && isHost) || unlockedCosmetics?.includes(item.id);
+                    const owned = isHost || unlockedCosmetics?.includes(item.id);
                     return (
                       <article key={item.id} className="flex flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-950/70">
                         {item.type === 'theme' ? (

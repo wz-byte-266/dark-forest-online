@@ -120,7 +120,9 @@ export default function App() {
     <NsfwWallpaper
       wallpaper={nsfwWallpaper}
       blurred={previewCosmetics?.blurNsfwWallpaper ?? Boolean(
-        playerNickname && playerNickname.toLowerCase() !== cosmeticsProfile.nickname.toLowerCase()
+        gameState?.self?.role !== 'host'
+          && playerNickname
+          && playerNickname.toLowerCase() !== cosmeticsProfile.nickname.toLowerCase()
       )}
       className="df-nsfw-wallpaper-fixed"
     />
