@@ -159,6 +159,7 @@ export default function StatsModal({
   onQianPortraitChange,
   onPreviewCosmetics,
   onCosmeticsChanged,
+  onDailyCheckIn,
 }) {
   const [tab, setTab] = useState(initialTab);
   const [loading, setLoading] = useState(false);
@@ -181,6 +182,7 @@ export default function StatsModal({
   const [themeSelections, setThemeSelections] = useState({});
   const [shopActionLoading, setShopActionLoading] = useState('');
   const [shopFeedback, setShopFeedback] = useState({ type: '', text: '' });
+  const [checkInError, setCheckInError] = useState('');
   const [previewOverride, setPreviewOverride] = useState({ theme: null, card: null });
 
   const fetchStats = async () => {
@@ -229,12 +231,43 @@ export default function StatsModal({
       setAgeConfirmedFor(null);
       setPreviewOverride({ theme: null, card: null });
       setShopFeedback({ type: '', text: '' });
+      setCheckInError('');
       fetchStats();
       fetchShop();
     } else if (onPreviewCosmetics) {
       onPreviewCosmetics(null);
     }
   }, [open, initialTab]);
+
+  const dailyCheckIn = shopData?.dailyCheckIn;
+  useEffect(() => {
+    if (!open || !dailyCheckIn) return;
+    const timer = setTimeout(() => {
+      setCheckInError('');
+      void fetchShop();
+    }, dailyCheckIn.refreshInMs);
+    return () => clearTimeout(timer);
+  }, [open, dailyCheckIn]);
+
+  const handleDailyCheckIn = async () => {
+    if (!onDailyCheckIn || !dailyCheckIn || dailyCheckIn.claimed || shopActionLoading || shopLoading) return;
+    setShopActionLoading('daily-check-in');
+    setCheckInError('');
+    try {
+      const result = await onDailyCheckIn();
+      if (!result?.ok) throw new Error(result?.error || '签到失败，请重试');
+      setShopData((current) => current && ({
+        ...current,
+        dailyCheckIn: result.dailyCheckIn,
+        profile: { ...current.profile, points: result.points },
+      }));
+      void fetchStats();
+    } catch (err) {
+      setCheckInError(err.message === 'operation has timed out' ? '签到请求超时，请重试' : err.message);
+    } finally {
+      setShopActionLoading('');
+    }
+  };
 
   const unlockedCosmetics = shopData?.profile?.nickname?.toLowerCase() === currentNickname.trim().toLowerCase()
     ? shopData?.profile?.unlockedCosmetics
@@ -753,6 +786,23 @@ export default function StatsModal({
                   自然完赛 +20 · 独赢 +100 · 威慑 +70 · 末位覆灭 +45 · 和谈 +30
                 </span>
               </div>
+
+              {onDailyCheckIn && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-700 px-3.5 py-2.5">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-200">每日签到</h3>
+                    <p className="text-xs text-slate-400">每天北京时间 00:00 刷新</p>
+                    {checkInError && <p role="status" className="text-xs text-rose-300">{checkInError}</p>}
+                  </div>
+                  <button type="button" onClick={handleDailyCheckIn}
+                    disabled={!dailyCheckIn || dailyCheckIn.claimed || shopLoading || Boolean(shopActionLoading)}
+                    className="rounded-lg border border-amber-400/40 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-200 cursor-pointer disabled:cursor-default disabled:opacity-60">
+                    {shopActionLoading === 'daily-check-in' ? '签到中…' : dailyCheckIn?.claimed
+                      ? `今日已签到 · +${dailyCheckIn.reward} 积分`
+                      : `签到领 ${dailyCheckIn?.reward ?? 10} 积分`}
+                  </button>
+                </div>
+              )}
 
               <div className="flex flex-wrap gap-2" aria-label="装扮分类">
                 {SHOP_CATEGORIES.map(({ id, label, icon: Icon }) => (

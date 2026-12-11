@@ -444,6 +444,7 @@ export default function App() {
       currentNickname={gameState.self.nickname}
       initialTab={statsInitialTab}
       isHost={isHost}
+      onDailyCheckIn={isConnected ? () => socket.timeout(5000).emitWithAck('daily_check_in') : undefined}
       equippedCosmetics={equippedCosmetics}
       qianPortrait={qianPortrait}
       onQianPortraitChange={setQianPortrait}

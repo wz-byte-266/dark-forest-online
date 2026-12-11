@@ -73,6 +73,7 @@ import {
   equipCosmetic,
   adjustPlayerPoints,
   awardRoulettePoints,
+  claimDailyCheckIn,
 } from './statsService.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -346,6 +347,14 @@ io.on('connection', (socket) => {
     party.syncBoard(room, client.entity);
     socket.emit('chat_history', room.chatMessages);
     if (cb) cb({ ok: true });
+  });
+
+  socket.on('daily_check_in', (reply) => {
+    if (typeof reply !== 'function') return;
+    const roomId = socketToRoom.get(socket.id);
+    const client = roomId && findClientBySocket(getOrCreateRoom(roomId), socket.id);
+    if (!client) return reply({ error: '请先加入房间' });
+    reply(claimDailyCheckIn(client.entity.nickname));
   });
 
   socket.on('cancel_join_request', () => {

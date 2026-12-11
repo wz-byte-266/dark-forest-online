@@ -10,6 +10,9 @@ const __dirname = path.dirname(__filename);
 const STATS_FILE = process.env.STATS_FILE
   ? path.resolve(process.env.STATS_FILE)
   : path.resolve(__dirname, '../data/stats.json');
+const CHECK_IN_REWARD = 10;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000;
 
 export const ENDING_META = {
   solo: {
@@ -608,6 +611,39 @@ export function getPointsBalance(nickname) {
   return Object.hasOwn(store.players, key) ? store.players[key].points || 0 : 0;
 }
 
+function getCheckInStatus(record, now) {
+  const beijingTime = now + BEIJING_OFFSET_MS;
+  const date = new Date(beijingTime).toISOString().slice(0, 10);
+  return {
+    date,
+    claimed: record?.lastCheckInDate === date,
+    reward: CHECK_IN_REWARD,
+    refreshInMs: DAY_MS - beijingTime % DAY_MS,
+  };
+}
+
+export function claimDailyCheckIn(nickname, now = Date.now()) {
+  const cleanName = nickname.trim();
+  if (!cleanName) return { error: '请先输入玩家昵称' };
+  const key = cleanName.toLowerCase();
+  const record = Object.hasOwn(store.players, key)
+    ? store.players[key]
+    : createPlayerRecord(cleanName, key);
+  const dailyCheckIn = getCheckInStatus(record, now);
+  if (dailyCheckIn.claimed) {
+    return { ok: true, awarded: 0, points: record.points || 0, dailyCheckIn };
+  }
+
+  const points = (record.points || 0) + CHECK_IN_REWARD;
+  const totalPointsEarned = (record.totalPointsEarned ?? (record.points || 0)) + CHECK_IN_REWARD;
+  if (!Number.isSafeInteger(points) || !Number.isSafeInteger(totalPointsEarned)) {
+    return { error: '积分超出有效范围' };
+  }
+  const updated = { ...record, points, totalPointsEarned, lastCheckInDate: dailyCheckIn.date };
+  if (!persistShopRecord(updated)) return { error: '保存签到失败，请重试' };
+  return { ok: true, awarded: CHECK_IN_REWARD, points, dailyCheckIn: { ...dailyCheckIn, claimed: true } };
+}
+
 export function adjustPlayerPoints(nickname, delta, { earned = false, bombId } = {}) {
   if (!Number.isSafeInteger(delta) || delta === 0) {
     return { error: '调整积分必须为非零整数' };
@@ -908,7 +944,7 @@ function buildPlayerShopProfile(cleanName, rec) {
 export function getShopData(nickname = '') {
   const cleanName = String(nickname || '').trim();
   const key = cleanName.toLowerCase();
-  const rec = key ? store.players[key] : null;
+  const rec = key && Object.hasOwn(store.players, key) ? store.players[key] : null;
   return {
     catalog: COSMETICS_CATALOG,
     ...Object.fromEntries(Array.from(WALLPAPER_POOLS.values(), ({ key, targets, pity }) => [key, {
@@ -919,6 +955,7 @@ export function getShopData(nickname = '') {
       hardPity: pity.hardPity,
     }])),
     pointsConfig: POINTS_CONFIG,
+    dailyCheckIn: getCheckInStatus(rec, Date.now()),
     profile: buildPlayerShopProfile(cleanName, rec),
   };
 }
