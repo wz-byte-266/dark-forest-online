@@ -11,6 +11,7 @@ const dataDir = process.env.STATS_FILE
 export const nsfwWallpaperCacheDir = path.join(dataDir, 'nsfw-wallpapers');
 
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+const DOWNLOAD_TIMEOUT_MS = 120000;
 const wallpapers = NSFW_WALLPAPERS.flatMap((wallpaper) =>
   ['landscape', 'portrait'].map((orientation) => ({
     url: wallpaper[orientation],
@@ -21,12 +22,23 @@ async function downloadWallpaper({ url, filename }) {
   const destination = path.join(nsfwWallpaperCacheDir, filename);
   if (existsSync(destination)) return;
 
-  const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
+  const signal = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS);
+  const response = await fetch(url, { signal }).catch((error) => {
+    if (signal.aborted) {
+      throw new Error(`等待 ${new URL(url).hostname} 响应超时（120 秒）`, { cause: error });
+    }
+    throw error;
+  });
   if (!response.ok || !response.headers.get('content-type')?.startsWith('image/png')) {
     await response.body?.cancel();
     throw new Error(`图片源返回 ${response.status} ${response.headers.get('content-type') ?? ''}`);
   }
-  const png = Buffer.from(await response.arrayBuffer());
+  const png = Buffer.from(await response.arrayBuffer().catch((error) => {
+    if (signal.aborted) {
+      throw new Error(`已收到 ${new URL(url).hostname} 响应，但整张图未在 120 秒内下载完成`, { cause: error });
+    }
+    throw error;
+  }));
   if (!png.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) {
     throw new Error('图片源返回的内容不是 PNG');
   }
