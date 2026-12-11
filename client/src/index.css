@@ -158,7 +158,57 @@
   --df-photo-art: url("./assets/theme-backgrounds/jian-guo-lu-hua-landscape.png");
 }
 
+[data-theme="theme_yi_ren_du_yin"],
+.df-theme-cover[data-art="theme_yi_ren_du_yin"] {
+  --df-photo-art: url("./assets/theme-backgrounds/yi-ren-du-yin-landscape.png");
+}
+
+[data-theme="theme_da_zhen_tan"],
+.df-theme-cover[data-art="theme_da_zhen_tan"] {
+  --df-photo-art: url("./assets/theme-backgrounds/da-zhen-tan-landscape.png");
+}
+
+[data-theme="theme_bie_pa_wo_shi_hao_ren"],
+.df-theme-cover[data-art="theme_bie_pa_wo_shi_hao_ren"] {
+  --df-photo-art: url("./assets/theme-backgrounds/bie-pa-wo-shi-hao-ren-landscape.png");
+}
+
+[data-theme="theme_yue_liang_zhi_xia"],
+.df-theme-cover[data-art="theme_yue_liang_zhi_xia"] {
+  --df-photo-art: url("./assets/theme-backgrounds/yue-liang-zhi-xia-landscape.png");
+}
+
+[data-theme="theme_zhai_men"],
+.df-theme-cover[data-art="theme_zhai_men"] {
+  --df-photo-art: url("./assets/theme-backgrounds/zhai-men-landscape.png");
+}
+
 @media (orientation: portrait) {
+  [data-theme="theme_zhai_men"],
+  .df-theme-cover[data-art="theme_zhai_men"] {
+    --df-photo-art: url("./assets/theme-backgrounds/zhai-men-portrait.png");
+  }
+
+  [data-theme="theme_yue_liang_zhi_xia"],
+  .df-theme-cover[data-art="theme_yue_liang_zhi_xia"] {
+    --df-photo-art: url("./assets/theme-backgrounds/yue-liang-zhi-xia-portrait.png");
+  }
+
+  [data-theme="theme_bie_pa_wo_shi_hao_ren"],
+  .df-theme-cover[data-art="theme_bie_pa_wo_shi_hao_ren"] {
+    --df-photo-art: url("./assets/theme-backgrounds/bie-pa-wo-shi-hao-ren-portrait.png");
+  }
+
+  [data-theme="theme_da_zhen_tan"],
+  .df-theme-cover[data-art="theme_da_zhen_tan"] {
+    --df-photo-art: url("./assets/theme-backgrounds/da-zhen-tan-portrait.png");
+  }
+
+  [data-theme="theme_yi_ren_du_yin"],
+  .df-theme-cover[data-art="theme_yi_ren_du_yin"] {
+    --df-photo-art: url("./assets/theme-backgrounds/yi-ren-du-yin-portrait.png");
+  }
+
   [data-theme="theme_jian_guo_lu_hua"],
   .df-theme-cover[data-art="theme_jian_guo_lu_hua"] {
     --df-photo-art: url("./assets/theme-backgrounds/jian-guo-lu-hua-portrait.png");
@@ -437,6 +487,16 @@
 .df-theme-cover[data-art="theme_zhi_fei_ji"],
 [data-theme="theme_jian_guo_lu_hua"] .df-app-bg,
 .df-theme-cover[data-art="theme_jian_guo_lu_hua"],
+[data-theme="theme_yi_ren_du_yin"] .df-app-bg,
+.df-theme-cover[data-art="theme_yi_ren_du_yin"],
+[data-theme="theme_da_zhen_tan"] .df-app-bg,
+.df-theme-cover[data-art="theme_da_zhen_tan"],
+[data-theme="theme_bie_pa_wo_shi_hao_ren"] .df-app-bg,
+.df-theme-cover[data-art="theme_bie_pa_wo_shi_hao_ren"],
+[data-theme="theme_yue_liang_zhi_xia"] .df-app-bg,
+.df-theme-cover[data-art="theme_yue_liang_zhi_xia"],
+[data-theme="theme_zhai_men"] .df-app-bg,
+.df-theme-cover[data-art="theme_zhai_men"],
 .df-theme-cover:is([data-art="theme_fei_qi_hua_fang"], [data-art="theme_huang_hun_zai_jian"], [data-art="theme_crow_and_church"], [data-art="theme_you_in_the_crowd"]),
 .df-theme-cover:is([data-art="theme_mihu"], [data-art="theme_liangxiao"], [data-art="theme_kongbai"], [data-art="theme_qian"], [data-art="theme_xue_zhong_zhe_mei"], [data-art="theme_xue_shan_tan_ce"]) {
   background: var(--df-photo-art) center / cover no-repeat #020617;

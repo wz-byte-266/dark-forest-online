@@ -223,6 +223,36 @@ export const COSMETICS_CATALOG = [
     limited: true,
   },
   {
+    id: 'theme_yi_ren_du_yin',
+    type: 'theme',
+    name: '一人独饮',
+    limited: true,
+  },
+  {
+    id: 'theme_da_zhen_tan',
+    type: 'theme',
+    name: '大侦探',
+    limited: true,
+  },
+  {
+    id: 'theme_bie_pa_wo_shi_hao_ren',
+    type: 'theme',
+    name: '别怕我是好人',
+    limited: true,
+  },
+  {
+    id: 'theme_yue_liang_zhi_xia',
+    type: 'theme',
+    name: '月亮之下',
+    limited: true,
+  },
+  {
+    id: 'theme_zhai_men',
+    type: 'theme',
+    name: '窄门',
+    limited: true,
+  },
+  {
     id: 'theme_huang_hun_zai_jian',
     type: 'theme',
     name: '黄昏与最后一次再见',
