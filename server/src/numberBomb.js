@@ -95,7 +95,7 @@ function settle(match, scores) {
     for (const share of ranked.slice(0, leftover)) share.points += 1;
   }
   const results = shares.map(({ remainder, denominator, ...share }) => share);
-  if (!awardGamePoints(results.filter(({ points }) => points > 0), {
+  if (!awardGamePoints(results.filter(({ id, points }) => id !== match.hostId && points > 0), {
     earned: hasContribution, bombId: match.pool ? match.id : undefined,
   })) return SAVE_ERROR;
   match.scores = scores;
@@ -178,7 +178,8 @@ export function playBomb(game, person, online, action, { roundId, number, low, h
 
   const finalRound = match.index === players.length - 1;
   if (variant === 'casual') {
-    const awards = players.map((player) => ({ ...player, points: player.id === id ? 10 : 1 }));
+    const awards = players.filter((player) => player.id !== match.hostId)
+      .map((player) => ({ ...player, points: player.id === id ? 10 : 1 }));
     if (!awardGamePoints(awards)) return SAVE_ERROR;
     if (finalRound) match.results = [];
   } else {

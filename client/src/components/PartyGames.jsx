@@ -2,10 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bomb, BookPlus, Brush, Coins, Eraser, Flag, MessageCircle, Settings2, ShoppingBag, Sparkles, Undo2 } from 'lucide-react';
 import { socket } from '../socket';
 import NumberBomb from './NumberBomb';
+import AlarmCards from './AlarmCards';
+import DeathStairs from './DeathStairs';
 import { ChatForm, Messages } from './PartyMessages';
 import './PartyGames.css';
 
-const TITLES = { draw: '你画我猜', say: '你说我猜', bomb: '数字炸弹' };
+const TITLES = { draw: '你画我猜', say: '你说我猜', bomb: '数字炸弹', alarm: '警报牌桌', stairs: '死亡阶梯' };
+const PARTY_TEXT_COLOR_KEY = 'dark_forest_party_text_color';
 const PALETTE = [
   ['深蓝', '#172033'], ['红', '#dc2626'], ['橙', '#ea580c'],
   ['绿', '#16a34a'], ['蓝', '#2563eb'], ['紫', '#9333ea'],
@@ -368,6 +371,14 @@ export default function PartyGames({
   const [countdown, setCountdown] = useState(null);
   const [wordBank, setWordBank] = useState(null);
   const [showSetup, setShowSetup] = useState(false);
+  const [textColor, setTextColor] = useState(() => {
+    try {
+      const saved = localStorage.getItem(PARTY_TEXT_COLOR_KEY) ?? localStorage.getItem('dark_forest_stairs_text_color');
+      return saved === 'black' ? 'black' : 'white';
+    } catch {
+      return 'white';
+    }
+  });
   const roundId = round?.id;
   const roundDeadline = round?.deadline;
   const remainingMs = round?.remainingMs;
@@ -397,9 +408,18 @@ export default function PartyGames({
     if (canGuess) post(text, done);
     else send('party_word_chat', { mode, text }, done);
   };
+  const toggleTextColor = () => {
+    const next = textColor === 'black' ? 'white' : 'black';
+    setTextColor(next);
+    try {
+      localStorage.setItem(PARTY_TEXT_COLOR_KEY, next);
+    } catch {
+      // The current session can still use the selected color.
+    }
+  };
 
   return (
-    <main className="df-app-bg party-shell" style={{
+    <main className="df-app-bg party-shell" data-party-text={textColor} style={{
       '--party-stage-blur': `${blur.stage}px`,
       '--party-chat-blur': `${blur.chat}px`,
       '--party-seat-blur': `${blur.seat}px`,
@@ -411,11 +431,14 @@ export default function PartyGames({
           <p>{roomId} · {self.nickname}{!connected && ' · 正在重连'}</p>
         </div>
         <div className="party-header-actions">
+          <button type="button" aria-label="黑色文字" aria-pressed={textColor === 'black'} onClick={toggleTextColor}>
+            文字 · {textColor === 'black' ? '黑色' : '白色'}
+          </button>
           {approval && <ApprovalMenu approval={approval} />}
           {approval && <button type="button" onClick={() => send('party_get_word_bank', {}, ({ groups }) => setWordBank(groups))}>
             <BookPlus size={15} /> 题库
           </button>}
-          <button type="button" onClick={onShop}><ShoppingBag size={16} /> {self.role === 'host' ? '∞' : balance} 积分 · 装扮</button>
+          <button type="button" onClick={onShop}><ShoppingBag size={16} /> {balance} 积分 · 装扮</button>
           <button type="button" onClick={onSettings} title="毛玻璃设置" aria-label="毛玻璃设置"><Settings2 size={17} /></button>
         </div>
       </header>
@@ -428,15 +451,19 @@ export default function PartyGames({
             <Coins /><strong>轮盘·命运筹码</strong><span>免费参加 · 前两名赢积分</span>
           </button>
           {Object.entries(TITLES).map(([id, title]) => (
-            <button key={id} className="party-glass" type="button" disabled={!connected || (counts[id] ?? 0) >= 15}
+            <button key={id} className="party-glass" type="button" disabled={!connected || (counts[id] ?? 0) >= (id === 'alarm' ? 4 : 15)}
               onClick={() => select(id)}>
               {id === 'draw' ? <Brush /> : id === 'say' ? <MessageCircle /> : <Bomb />}
-              <strong>{title}</strong><span>{counts[id] ?? 0} / 15 人</span>
+              <strong>{title}</strong><span>{counts[id] ?? 0} / {id === 'alarm' ? '4 人 · 冠军独拿' : '15 人'}</span>
             </button>
           ))}
         </div>
       ) : mode === 'bomb' ? (
         <NumberBomb party={party} self={self} connected={connected} isHost={Boolean(approval)} send={send} />
+      ) : mode === 'alarm' ? (
+        <AlarmCards party={party} self={self} connected={connected} send={send} />
+      ) : mode === 'stairs' ? (
+        <DeathStairs party={party} self={self} connected={connected} isHost={Boolean(approval)} send={send} />
       ) : (
         <div className="party-game">
           <section className="party-stage party-glass" aria-label={mode === 'draw' ? '画板区' : '说词者发言区'}>

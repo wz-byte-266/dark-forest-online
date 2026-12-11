@@ -320,7 +320,7 @@ export default function App() {
     const onPartyMessage = ({ roomId, mode, message }) => {
       setParty((current) => {
         if (!current || current.roomId !== roomId || current.mode !== mode) return current;
-        const key = mode === 'bomb' ? 'bombMessages' : 'wordMessages';
+        const key = { bomb: 'bombMessages', stairs: 'stairsMessages' }[mode] ?? 'wordMessages';
         return { ...current, [key]: [...(current[key] ?? []), message].slice(-150) };
       });
     };

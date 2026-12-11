@@ -635,17 +635,22 @@ export function adjustPlayerPoints(nickname, delta, { earned = false, bombId } =
   return { ok: true };
 }
 
-export function awardGamePoints(awards, { earned = true, bombId } = {}) {
+export function holdGameEntryFees(gameId, fees) {
+  return awardGamePoints(fees.map(({ nickname, points }) => ({ nickname, points: -points })),
+    { earned: false, bombId: gameId, entryFees: fees });
+}
+
+export function awardGamePoints(awards, { earned = true, bombId, entryFees } = {}) {
   if (!awards.length && !bombId) return true;
   const players = { ...store.players };
-  for (const { nickname, points } of awards) {
+  for (const { nickname, points, earned: countsAsEarned = earned } of awards) {
     const key = nickname.trim().toLowerCase();
     const record = Object.hasOwn(players, key)
       ? players[key]
       : createPlayerRecord(nickname, key);
     const balance = (record.points || 0) + points;
-    const total = (record.totalPointsEarned ?? (record.points || 0)) + (earned ? points : 0);
-    if (!Number.isSafeInteger(balance) || !Number.isSafeInteger(total)) return false;
+    const total = (record.totalPointsEarned ?? (record.points || 0)) + (countsAsEarned ? points : 0);
+    if (!Number.isSafeInteger(balance) || !Number.isSafeInteger(total) || (entryFees && balance < 0)) return false;
     Object.defineProperty(players, key, {
       value: { ...record, points: balance, totalPointsEarned: total },
       configurable: true,
@@ -654,7 +659,8 @@ export function awardGamePoints(awards, { earned = true, bombId } = {}) {
     });
   }
   const bombDeposits = { ...store.bombDeposits };
-  if (bombId) delete bombDeposits[bombId];
+  if (entryFees) bombDeposits[bombId] = entryFees;
+  else if (bombId) delete bombDeposits[bombId];
   const nextStore = { ...store, players, bombDeposits };
   if (!saveStore(nextStore)) return false;
   store = nextStore;
@@ -666,7 +672,7 @@ export const awardRoulettePoints = awardGamePoints;
 // Active rounds live in memory. Refund any unsettled entry fees after a restart.
 for (const [bombId, deposits] of Object.entries(store.bombDeposits)) {
   if (!awardGamePoints(deposits, { earned: false, bombId })) {
-    console.error('数字炸弹参与积分退款保存失败', bombId);
+    console.error('小游戏入场积分退款保存失败', bombId);
   }
 }
 

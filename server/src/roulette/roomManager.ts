@@ -1124,7 +1124,7 @@ export class RoomManager {
     }
 
     const awards = room.pendingAwards;
-    if (!this.awardPoints(awards.filter(({ points }) => points > 0))) return false;
+    if (!this.awardPoints(awards.filter(({ id, points }) => id !== room.state.hostId && points > 0))) return false;
     room.pointsAwarded = Object.fromEntries(awards.map(({ id, points }) => [id, points]));
     room.pendingAwards = null;
     return true;

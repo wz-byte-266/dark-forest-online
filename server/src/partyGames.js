@@ -2,9 +2,13 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { adjustPlayerPoints, getPointsBalance } from './statsService.js';
 import { loadPartyWords, savePartyWords } from './partyWordStore.js';
 import { addBombMessage, bombView, endBomb, playBomb, startBomb } from './numberBomb.js';
+import { ALARM_FEE, ALARM_PRIZE, ALARM_SEATS, alarmView, playAlarm, startAlarm } from './alarmCards.js';
+import { STAIRS_RULES, playStairs, stairsView, startStairs } from './deathStairs.js';
 
 const MODES = ['draw', 'say'];
 const BOMB = 'bomb';
+const ALARM = 'alarm';
+const STAIRS = 'stairs';
 const DEFAULT_GROUPS = [
   { name: '动物与自然', words: ['向日葵', '企鹅', '大熊猫', '长颈鹿', '蜘蛛网', '仙人掌', '蒲公英', '瀑布', '章鱼', '雪人'] },
   { name: '交通与游乐', words: ['摩天轮', '自行车', '热气球', '消防车', '斑马线', '过山车', '潜水艇', '降落伞', '游乐园'] },
@@ -42,6 +46,8 @@ function wordBank(games) {
 }
 
 function canStart(game) {
+  if (game.mode === STAIRS) return !game.stairs || Boolean(game.stairs.result);
+  if (game.mode === ALARM) return !game.alarm || Boolean(game.alarm.result);
   if (game.mode === BOMB) return !game.bomb || Boolean(game.bomb.results);
   const round = game.round;
   return !round || (round.finished && !round.settling && !round.nextRoundAt && game.words.length === 0);
@@ -60,6 +66,8 @@ export function createPartyGames(io, findClient) {
         mode, { mode, ids: new Set(), words: [], customGroups: customGroups[mode], round: null, messages: [] },
       ]));
       room.partyGames[BOMB] = { mode: BOMB, ids: new Set(), words: [], round: null, bomb: null, messages: [] };
+      room.partyGames[ALARM] = { mode: ALARM, ids: new Set(), ready: new Set(), words: [], alarm: null };
+      room.partyGames[STAIRS] = { mode: STAIRS, ids: new Set(), words: [], stairs: null, messages: [] };
     }
     return room.partyGames;
   }
@@ -71,7 +79,9 @@ export function createPartyGames(io, findClient) {
 
   function occupiesSeat(person, game) {
     const { bomb, round } = game;
-    return person.connected || (round && !round.finished && round.roster.includes(person.id))
+    return person.connected || (game.alarm && !game.alarm.result && game.alarm.players.some(({ id }) => id === person.id))
+      || (game.stairs && !game.stairs.result && game.stairs.players.some(({ id }) => id === person.id))
+      || (round && !round.finished && round.roster.includes(person.id))
       || (bomb && !bomb.results && bomb.players.some(({ id }) => id === person.id));
   }
 
@@ -91,7 +101,7 @@ export function createPartyGames(io, findClient) {
       ])),
       members: game ? members(room, game).filter((member) => occupiesSeat(member, game))
         .map(({ id, nickname, connected }) => ({ id, nickname, connected })) : [],
-      balance: getPointsBalance(person.nickname),
+      balance: person === room.host ? '∞' : getPointsBalance(person.nickname),
       canStart: game ? canStart(game) : false,
       canEnd: Boolean(game && canEnd(game) && person === room.host),
       endedByHost: Boolean(game?.endedByHost),
@@ -99,7 +109,17 @@ export function createPartyGames(io, findClient) {
       bomb: game?.mode === BOMB
         ? bombView(game.bomb, person.id, new Set(onlineMembers(room, game).map(({ id }) => id))) : null,
       ...(game?.mode === BOMB ? { bombMessages: game.messages } : {}),
-      ...(game && game.mode !== BOMB ? { wordMessages: game.messages } : {}),
+      ...(game?.mode === STAIRS ? {
+        stairs: stairsView(game.stairs, person.id),
+        stairsRules: STAIRS_RULES,
+        stairsMessages: game.messages,
+      } : {}),
+      ...(game?.mode === ALARM ? {
+        alarm: alarmView(game.alarm, person.id),
+        alarmRules: { fee: ALARM_FEE, prize: ALARM_PRIZE, seats: ALARM_SEATS },
+        alarmReady: [...game.ready],
+      } : {}),
+      ...(game && MODES.includes(game.mode) ? { wordMessages: game.messages } : {}),
       round: round ? {
         id: round.id,
         presenterId: round.presenterId,
@@ -128,6 +148,12 @@ export function createPartyGames(io, findClient) {
 
   function publish(room) {
     for (const game of Object.values(games(room))) {
+      if (game.mode === ALARM || game.mode === STAIRS) {
+        for (const member of members(room, game)) {
+          if (!occupiesSeat(member, game)) game.ids.delete(member.id);
+        }
+        continue;
+      }
       if (game.mode === BOMB) {
         if (game.bomb?.results) {
           for (const member of members(room, game)) {
@@ -165,7 +191,7 @@ export function createPartyGames(io, findClient) {
     const correct = round.winners.length;
     round.presenterPoints = correct > 0 && correct < round.roster.length - 1 ? 1 : 0;
     function settle() {
-      if (round.presenterPoints) {
+      if (round.presenterPoints && round.presenterId !== room.host?.id) {
         const presenter = [room.host, ...room.players, ...room.spectators]
           .find((person) => person?.id === round.presenterId);
         const result = adjustPlayerPoints(presenter?.nickname ?? round.presenterName,
@@ -247,23 +273,31 @@ export function createPartyGames(io, findClient) {
       };
 
     socket.on('party_select', handle((room, current, person, { mode }) => {
-      if (mode !== null && mode !== BOMB && !MODES.includes(mode)) return '未知游戏';
+      if (mode !== null && ![BOMB, ALARM, STAIRS, ...MODES].includes(mode)) return '未知游戏';
       const next = mode === null ? null : games(room)[mode];
       if (current === next) return;
+      if (current?.mode === ALARM && !canStart(current)) return '请等待警报牌桌结算后再离开';
+      if (next?.mode === ALARM && !canStart(next)) return '请等待警报牌桌结算后再入场';
+      if (current?.mode === STAIRS && !canStart(current)) return '请等待死亡阶梯结算后再离开';
+      if (next?.mode === STAIRS && !canStart(next)) return '请等待死亡阶梯结算后再入场';
       if (current?.mode === BOMB && !canStart(current) && current.bomb.players.some(({ id }) => id === person.id)) {
         return '请等待数字炸弹大局结束后再切换游戏';
       }
-      if (next && members(room, next).filter((member) => occupiesSeat(member, next)).length >= LIMIT) {
-        return '该游戏已满 15 人';
+      const limit = mode === ALARM ? ALARM_SEATS : LIMIT;
+      if (next && members(room, next).filter((member) => occupiesSeat(member, next)).length >= limit) {
+        return `该游戏已满 ${limit} 人`;
       }
+      current?.ready?.delete(person.id);
       current?.ids.delete(person.id);
       next?.ids.add(person.id);
     }, { needsGame: false }));
-    socket.on('party_start', handle((room, game, person, { groups, variant, roundSeconds = DEFAULT_ROUND_SECONDS }) => {
+    socket.on('party_start', handle((room, game, person, { groups, variant, roundSeconds = DEFAULT_ROUND_SECONDS, fee, layers, requiredLayers }) => {
+      if (game.mode === ALARM) return '四人确认入场后自动开桌';
       if (person !== room.host) return '仅主持人可开始游戏';
       if (!canStart(game)) return '当前游戏还在进行中';
       const online = onlineMembers(room, game);
       if (online.length < 2) return '至少需要 2 人进入游戏';
+      if (game.mode === STAIRS) return startStairs(game, online, person.id, { fee, layers, requiredLayers }, () => publish(room));
       if (game.mode === BOMB) {
         const error = startBomb(game, online, person.id, variant);
         if (error) return error;
@@ -288,6 +322,7 @@ export function createPartyGames(io, findClient) {
       startRound(room, game, person);
     }));
     socket.on('party_end', handle((room, game, person) => {
+      if (game.mode === ALARM) return '警报牌桌按对局结果自动结算';
       if (person !== room.host) return '仅主持人可结束游戏';
       if (!canEnd(game)) return '当前没有进行中的游戏';
       if (game.mode === BOMB) {
@@ -304,6 +339,46 @@ export function createPartyGames(io, findClient) {
       round.nextRoundAt = null;
       if (round.finished) publish(room);
       else finish(room, game, round);
+    }, { broadcast: false }));
+    socket.on('party_alarm_ready', handle((room, game, person, { ready }) => {
+      if (game.mode !== ALARM || !canStart(game)) return '当前无法确认入场';
+      if (ready !== true) {
+        game.ready.delete(person.id);
+        return;
+      }
+      if (person !== room.host && getPointsBalance(person.nickname) < ALARM_FEE) return '入场积分不足';
+      game.ready.add(person.id);
+      const roster = onlineMembers(room, game);
+      if (roster.length !== ALARM_SEATS || !roster.every(({ id }) => game.ready.has(id))) return;
+      const names = new Set(roster.map(({ nickname }) => nickname.trim().toLowerCase()));
+      const insufficient = roster.filter((member) => member !== room.host && getPointsBalance(member.nickname) < ALARM_FEE);
+      for (const { id } of insufficient) game.ready.delete(id);
+      const error = names.size !== ALARM_SEATS ? '参赛玩家须使用不同昵称'
+        : insufficient.length ? '有玩家入场积分不足'
+          : startAlarm(game, roster, room.host?.id, () => publish(room));
+      if (error) {
+        game.ready.delete(person.id);
+        publish(room);
+        return error;
+      }
+      game.ready.clear();
+    }));
+    socket.on('party_alarm_action', handle((room, game, person, payload) => {
+      if (game.mode !== ALARM) return '请先进入警报牌桌';
+      return playAlarm(game.alarm, person.id, payload, () => publish(room));
+    }));
+    socket.on('party_stairs_action', handle((room, game, person, payload) => {
+      if (game.mode !== STAIRS) return '请先进入死亡阶梯';
+      return playStairs(game.stairs, person.id, payload, () => publish(room));
+    }));
+    socket.on('party_stairs_chat', handle((room, game, person, { text }) => {
+      if (game.mode !== STAIRS) return '请先进入死亡阶梯';
+      if (typeof text !== 'string' || !text.trim()) return '请输入聊天内容';
+      if (text.length > 300) return '发言最多 300 个字符';
+      const message = { id: randomUUID(), nickname: person.nickname, text: text.trim() };
+      game.messages.push(message);
+      if (game.messages.length > 150) game.messages.shift();
+      publishMessage(room, game, message);
     }, { broadcast: false }));
     socket.on('party_finish_draw_round', handle((room, game, person) => {
       const round = game.round;
@@ -406,8 +481,10 @@ export function createPartyGames(io, findClient) {
       if (round.deadline === null) return '请等待出题者开始后再猜词';
       if (clean === round.answer && !round.winners.some((winner) => winner.id === person.id)) {
         const points = 1;
-        const result = adjustPlayerPoints(person.nickname, points, { earned: true });
-        if (result.error) return result.error;
+        if (person !== room.host) {
+          const result = adjustPlayerPoints(person.nickname, points, { earned: true });
+          if (result.error) return result.error;
+        }
         round.winners.push({ id: person.id, nickname: person.nickname, points });
         message.points = points;
       }
@@ -463,6 +540,7 @@ export function createPartyGames(io, findClient) {
   function disconnect(room, person) {
     if (person) {
       for (const game of Object.values(games(room))) {
+        game.ready?.delete(person.id);
         if (!occupiesSeat(person, game)) game.ids.delete(person.id);
       }
     }
