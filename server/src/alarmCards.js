@@ -17,7 +17,7 @@ function nextPlayer(match, index) {
 }
 
 function deal(match, turn) {
-  const deck = [...SYMBOLS, '万能'].flatMap((symbol) => Array(5).fill(symbol));
+  const deck = [...SYMBOLS.flatMap((symbol) => Array(6).fill(symbol)), '万能', '万能'];
   for (let i = deck.length - 1; i > 0; i -= 1) {
     const j = randomInt(i + 1);
     [deck[i], deck[j]] = [deck[j], deck[i]];
