@@ -149,9 +149,7 @@
 .party-lobby strong { font-size: clamp(1rem, 2.4vw, 1.4rem); }
 .party-lobby span, .party-muted { color: var(--party-muted); font-size: .8rem; }
 
-.alarm-hand { flex-wrap: wrap; }
-.alarm-hand button { min-width: 3.25rem; min-height: 4.25rem; }
-.alarm-hand button[aria-pressed="true"] { outline: 2px solid var(--party-accent); }
+.alarm-reveal { display: grid; gap: .4rem; }
 .alarm-roster { list-style: none; margin: 0; padding: 0; }
 .alarm-roster li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; padding: .5rem 0; }
 
@@ -201,8 +199,7 @@
   overflow: auto;
   gap: 1rem;
 }
-.blackjack-hand, .blackjack-controls { display: grid; gap: .5rem; }
-.blackjack-controls p { margin: 0; }
+.blackjack-hand { display: grid; gap: .5rem; }
 .blackjack-table-hands {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
@@ -212,24 +209,28 @@
 .blackjack-bid-form { flex-wrap: wrap; align-items: end; }
 .blackjack-bid-form label { display: grid; gap: .25rem; font-size: .85rem; }
 .blackjack-bid-form input, .blackjack-bid-form select { padding: .3rem .45rem; }
-.blackjack-cards { display: flex; flex-wrap: wrap; gap: .4rem; padding: 0; margin: 0; list-style: none; }
-.blackjack-cards li {
+.playing-cards { display: flex; flex-wrap: wrap; gap: .4rem; padding: 0; margin: 0; list-style: none; }
+.party-shell .playing-card {
   display: grid;
   place-content: center;
   width: clamp(2.4rem, 8vw, 3.6rem);
   aspect-ratio: 5 / 7;
+  padding: 0;
+  gap: 0;
   border-radius: .45rem;
   background: #fffaf0;
   color: #181c25;
   font-weight: 750;
   text-align: center;
 }
-.blackjack-cards li[data-red="true"] { color: #ad202c; }
-.blackjack-cards li[data-hidden="true"] {
+.party-shell .playing-card[data-red="true"] { color: #ad202c; }
+.party-shell .playing-card[data-hidden="true"] {
   background: repeating-linear-gradient(135deg, #153353 0 5px, #25486c 5px 10px);
   border: 1px solid #7693b0;
   color: #eaeff7;
 }
+.party-shell button.playing-card:disabled { opacity: .8; }
+.party-shell button.playing-card[aria-pressed="true"] { outline: 2px solid var(--party-accent); }
 .party-guesses { backdrop-filter: blur(var(--party-chat-blur)); }
 .party-stage-heading { flex: none; flex-wrap: wrap; justify-content: space-between; }
 .party-stage-heading h2 { font-weight: 700; }

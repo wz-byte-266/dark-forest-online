@@ -4,14 +4,13 @@ import { socket } from '../socket';
 import NumberBomb from './NumberBomb';
 import AlarmCards from './AlarmCards';
 import DeathStairs from './DeathStairs';
-import Blackjack from './Blackjack';
 import BlackjackTable from './BlackjackTable';
 import { ChatForm, Messages, PublicChatForm } from './PartyMessages';
 import './PartyGames.css';
 
 const TITLES = {
   draw: '你画我猜', say: '你说我猜', bomb: '数字炸弹', alarm: '警报牌桌', stairs: '死亡阶梯',
-  blackjack: '21 点 · 单人桌', blackjackTable: '21 点 · 叫庄桌',
+  blackjackTable: '21 点 · 叫庄桌',
 };
 const SEAT_LIMITS = { alarm: 4, blackjackTable: 7 };
 const PARTY_TEXT_COLOR_KEY = 'dark_forest_party_text_color';
@@ -459,10 +458,9 @@ export default function PartyGames({
           {Object.entries(TITLES).map(([id, title]) => (
             <button key={id} className="party-glass" type="button" disabled={!connected || (counts[id] ?? 0) >= (SEAT_LIMITS[id] ?? 15)}
               onClick={() => select(id)}>
-              {id === 'draw' ? <Brush /> : id === 'say' ? <MessageCircle /> : id.startsWith('blackjack') ? <Coins /> : <Bomb />}
+              {id === 'draw' ? <Brush /> : id === 'say' ? <MessageCircle /> : id === 'blackjackTable' ? <Coins /> : <Bomb />}
               <strong>{title}</strong>
-              <span>{id === 'blackjack' ? '积分下注 · 挑战电脑庄家'
-                : id === 'blackjackTable' ? '玩家坐庄 · 倍率积分结算'
+              <span>{id === 'blackjackTable' ? '玩家坐庄 · 倍率积分结算'
                 : `${counts[id] ?? 0} / ${id === 'alarm' ? '4 人 · 冠军独拿' : '15 人'}`}</span>
             </button>
           ))}
@@ -473,10 +471,8 @@ export default function PartyGames({
         <AlarmCards party={party} self={self} connected={connected} isHost={Boolean(approval)} send={send} />
       ) : mode === 'stairs' ? (
         <DeathStairs party={party} self={self} connected={connected} isHost={Boolean(approval)} send={send} />
-      ) : mode === 'blackjack' ? (
-        <Blackjack party={party} connected={connected} isHost={Boolean(approval)} send={send} />
       ) : mode === 'blackjackTable' ? (
-        <BlackjackTable party={party} self={self} connected={connected} isHost={Boolean(approval)} send={send} />
+        <BlackjackTable party={party} self={self} connected={connected} send={send} />
       ) : (
         <div className="party-game">
           <section className="party-stage party-glass" aria-label={mode === 'draw' ? '画板区' : '说词者发言区'}>

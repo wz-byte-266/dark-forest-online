@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Hand } from './Blackjack';
+import PlayingCard from './PlayingCard';
 
 const PHASES = {
   players: '闲家操作',
@@ -8,7 +8,25 @@ const PHASES = {
   finished: '本轮已结算',
 };
 
-export default function BlackjackTable({ party, self, connected, isHost, send }) {
+function Hand({ title, cards, total }) {
+  return (
+    <section className="blackjack-hand" aria-label={title}>
+      <div className="party-stage-heading">
+        <h2>{title}</h2>
+        {total !== undefined && <b>{total} 点</b>}
+      </div>
+      <ul className="playing-cards">
+        {cards.map((card, index) => (
+          <PlayingCard key={index} rank={card?.rank} symbol={card?.suit}
+            red={card?.suit === '♥' || card?.suit === '♦'}
+            aria-label={card ? `${card.rank} ${card.suit}` : '暗牌'} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export default function BlackjackTable({ party, self, connected, send }) {
   const { blackjackTable: round, blackjackTableRules: rules, balance } = party;
   const [bet, setBet] = useState('10');
   const [bid, setBid] = useState('0');
@@ -87,7 +105,7 @@ export default function BlackjackTable({ party, self, connected, isHost, send })
             onClick={() => act('stand')}>停牌</button>
         </div>
       )}
-      {canRegister && (isHost ? <p>主持人观战</p> : (
+      {canRegister && (
         <form className="party-toolbar blackjack-bid-form" onSubmit={(event) => {
           event.preventDefault();
           request('party_blackjack_table_bid', { bet: Number(bet), bid: Number(bid) });
@@ -109,7 +127,7 @@ export default function BlackjackTable({ party, self, connected, isHost, send })
             onClick={() => request('party_blackjack_table_bid', { withdraw: true })}>撤回</button>}
           {Number(bet) > balance && <span className="party-muted">积分不足</span>}
         </form>
-      ))}
+      )}
       {error && <p role="alert">{error}</p>}
       <details className="party-muted">
         <summary>叫庄与结算规则</summary>

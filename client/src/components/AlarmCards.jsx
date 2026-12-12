@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Messages, PublicChatForm } from './PartyMessages';
+import PlayingCard from './PlayingCard';
+
+const CARD_SYMBOLS = { 星: '★', 月: '☾', 日: '☀', 万能: '✦' };
 
 function TurnClock({ remainingMs }) {
   const [seconds, setSeconds] = useState(Math.ceil(remainingMs / 1000));
@@ -16,12 +19,13 @@ function TurnClock({ remainingMs }) {
 function Hand({ hand, canPlay, canChallenge, target, act }) {
   const [selected, setSelected] = useState([]);
   return <>
-    <div className="party-toolbar alarm-hand" aria-label="你的手牌">
+    <div className="playing-cards" role="group" aria-label="你的手牌">
       {hand.map((card, index) => (
-        <button type="button" key={index} aria-pressed={selected.includes(index)}
+        <PlayingCard as="button" type="button" key={index} rank={card} symbol={CARD_SYMBOLS[card]}
+          red={card === '日' || card === '万能'} aria-pressed={selected.includes(index)}
           disabled={!canPlay || (selected.length === 3 && !selected.includes(index))}
           onClick={() => setSelected(selected.includes(index)
-            ? selected.filter((value) => value !== index) : [...selected, index])}>{card}</button>
+            ? selected.filter((value) => value !== index) : [...selected, index])} />
       ))}
     </div>
     <div className="party-toolbar">
@@ -55,10 +59,16 @@ export default function AlarmCards({ party, self, connected, isHost, send }) {
             : '，主持人免扣免奖。'}
         </p>}
         {alarm?.settling && <p role="status">正在保存冠军奖金…</p>}
-        {reveal && <p role="status">
-          {reveal.timeout ? `${reveal.nickname} 行动超时出局。`
-            : `验牌「${reveal.cards.join('、')}」 · 桌面点数「${reveal.target}」 · ${reveal.nickname} 触发警报，${reveal.out ? '出局' : '继续留桌'}。`}
-        </p>}
+        {reveal && <div className="alarm-reveal" role="status">
+          {reveal.timeout ? <p>{reveal.nickname} 行动超时出局。</p> : <>
+            <p>验牌 · 桌面点数「{reveal.target}」 · {reveal.nickname} 触发警报，{reveal.out ? '出局' : '继续留桌'}。</p>
+            <ul className="playing-cards" aria-label="验牌结果">
+              {reveal.cards.map((card, index) => (
+                <PlayingCard key={index} rank={card} symbol={CARD_SYMBOLS[card]} red={card === '日' || card === '万能'} />
+              ))}
+            </ul>
+          </>}
+        </div>}
         {canStart ? <>
           {isHost && (
             <form key={fee} className="party-form" onSubmit={(event) => {
