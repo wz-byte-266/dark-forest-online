@@ -4,6 +4,8 @@ import { loadPartyWords, savePartyWords } from './partyWordStore.js';
 import { addBombMessage, bombView, endBomb, playBomb, startBomb } from './numberBomb.js';
 import { ALARM_SEATS, DEFAULT_ALARM_FEE, MAX_ALARM_FEE, alarmPrize, alarmView, playAlarm, startAlarm } from './alarmCards.js';
 import { STAIRS_RULES, playStairs, stairsView, startStairs } from './deathStairs.js';
+import { BLACKJACK_RULES, blackjackView, playBlackjack, startBlackjack } from './blackjack.js';
+import { TABLE_RULES, submitBid, withdrawBid, tableAction, tableIsPlaying, tableView } from './blackjackTable.js';
 import { EMOJIS } from '../../client/src/data/emojis.js';
 
 const EMOJI_NAMES = new Set(EMOJIS.map(({ name }) => name));
@@ -11,6 +13,8 @@ const MODES = ['draw', 'say'];
 const BOMB = 'bomb';
 const ALARM = 'alarm';
 const STAIRS = 'stairs';
+const BLACKJACK = 'blackjack';
+const BLACKJACK_TABLE = 'blackjackTable';
 const DEFAULT_GROUPS = [
   { name: '动物与自然', words: ['向日葵', '企鹅', '大熊猫', '长颈鹿', '蜘蛛网', '仙人掌', '蒲公英', '瀑布', '章鱼', '雪人'] },
   { name: '交通与游乐', words: ['摩天轮', '自行车', '热气球', '消防车', '斑马线', '过山车', '潜水艇', '降落伞', '游乐园'] },
@@ -48,6 +52,7 @@ function wordBank(games) {
 }
 
 function canStart(game) {
+  if (game.mode === BLACKJACK || game.mode === BLACKJACK_TABLE) return false;
   if (game.mode === STAIRS) return !game.stairs || Boolean(game.stairs.result);
   if (game.mode === ALARM) return !game.alarm || Boolean(game.alarm.result);
   if (game.mode === BOMB) return !game.bomb || Boolean(game.bomb.results);
@@ -72,6 +77,8 @@ export function createPartyGames(io, findClient) {
         mode: ALARM, ids: new Set(), ready: new Set(), words: [], alarm: null, messages: [], fee: DEFAULT_ALARM_FEE,
       };
       room.partyGames[STAIRS] = { mode: STAIRS, ids: new Set(), words: [], stairs: null, messages: [] };
+      room.partyGames[BLACKJACK] = { mode: BLACKJACK, ids: new Set(), words: [], hands: new Map() };
+      room.partyGames[BLACKJACK_TABLE] = { mode: BLACKJACK_TABLE, ids: new Set(), words: [], table: null };
     }
     return room.partyGames;
   }
@@ -83,7 +90,10 @@ export function createPartyGames(io, findClient) {
 
   function occupiesSeat(person, game) {
     const { bomb, round } = game;
+    const hand = game.hands?.get(person.id);
     return person.connected || (game.alarm && !game.alarm.result && game.alarm.players.some(({ id }) => id === person.id))
+      || (hand && hand.phase !== 'finished')
+      || (tableIsPlaying(game.table) && game.table.players.some(({ id }) => id === person.id))
       || (game.stairs && !game.stairs.result && game.stairs.players.some(({ id }) => id === person.id))
       || (round && !round.finished && round.roster.includes(person.id))
       || (bomb && !bomb.results && bomb.players.some(({ id }) => id === person.id));
@@ -113,6 +123,14 @@ export function createPartyGames(io, findClient) {
       bomb: game?.mode === BOMB
         ? bombView(game.bomb, person.id, new Set(onlineMembers(room, game).map(({ id }) => id))) : null,
       ...(game?.mode === BOMB ? { bombMessages: game.messages } : {}),
+      ...(game?.mode === BLACKJACK ? {
+        blackjack: blackjackView(game.hands.get(person.id)),
+        blackjackRules: BLACKJACK_RULES,
+      } : {}),
+      ...(game?.mode === BLACKJACK_TABLE ? {
+        blackjackTable: tableView(game.table, person.id),
+        blackjackTableRules: TABLE_RULES,
+      } : {}),
       ...(game?.mode === STAIRS ? {
         stairs: stairsView(game.stairs, person.id),
         stairsRules: STAIRS_RULES,
@@ -289,9 +307,14 @@ export function createPartyGames(io, findClient) {
       };
 
     socket.on('party_select', handle((room, current, person, { mode }) => {
-      if (mode !== null && ![BOMB, ALARM, STAIRS, ...MODES].includes(mode)) return '未知游戏';
+      if (mode !== null && ![BOMB, ALARM, STAIRS, BLACKJACK, BLACKJACK_TABLE, ...MODES].includes(mode)) return '未知游戏';
       const next = mode === null ? null : games(room)[mode];
       if (current === next) return;
+      const hand = current?.hands?.get(person.id);
+      if (hand && hand.phase !== 'finished') return '请等待 21 点牌局结算后再离开';
+      if (tableIsPlaying(current?.table) && current.table.players.some(({ id }) => id === person.id)) {
+        return '请等待叫庄桌结算后再离开';
+      }
       if (current?.mode === ALARM && !canStart(current)) return '请等待警报牌桌结算后再离开';
       if (next?.mode === ALARM && !canStart(next)) return '请等待警报牌桌结算后再入场';
       if (current?.mode === STAIRS && !canStart(current)) return '请等待死亡阶梯结算后再离开';
@@ -299,15 +322,40 @@ export function createPartyGames(io, findClient) {
       if (current?.mode === BOMB && !canStart(current) && current.bomb.players.some(({ id }) => id === person.id)) {
         return '请等待数字炸弹大局结束后再切换游戏';
       }
-      const limit = mode === ALARM ? ALARM_SEATS : LIMIT;
+      const limit = mode === ALARM ? ALARM_SEATS : mode === BLACKJACK_TABLE ? TABLE_RULES.seats : LIMIT;
       if (next && members(room, next).filter((member) => occupiesSeat(member, next)).length >= limit) {
         return `该游戏已满 ${limit} 人`;
       }
       current?.ready?.delete(person.id);
+      current?.hands?.delete(person.id);
+      if (current?.mode === BLACKJACK_TABLE) withdrawBid(current, person.id);
       current?.ids.delete(person.id);
       next?.ids.add(person.id);
     }, { needsGame: false }));
+    socket.on('party_blackjack_bet', handle((room, game, person, payload) => {
+      if (game.mode !== BLACKJACK) return '请先进入 21 点';
+      return startBlackjack(game, person, person === room.host, payload, () => publish(room));
+    }));
+    socket.on('party_blackjack_action', handle((room, game, person, payload) => {
+      if (game.mode !== BLACKJACK) return '请先进入 21 点';
+      return playBlackjack(game.hands.get(person.id), payload, () => publish(room));
+    }));
+    socket.on('party_blackjack_table_bid', handle((room, game, person, payload) => {
+      if (game.mode !== BLACKJACK_TABLE) return '请先进入 21 点叫庄桌';
+      if (person === room.host) return '主持人可观战，坐庄与下注需使用玩家积分账户';
+      if (payload.withdraw === true) {
+        if (game.table?.phase !== 'bidding' || game.table.id !== payload.id) return '报名已结束';
+        withdrawBid(game, person.id);
+        return;
+      }
+      return submitBid(game, person, payload, () => onlineMembers(room, game), () => publish(room));
+    }));
+    socket.on('party_blackjack_table_action', handle((room, game, person, payload) => {
+      if (game.mode !== BLACKJACK_TABLE) return '请先进入 21 点叫庄桌';
+      return tableAction(game.table, person.id, payload, () => publish(room));
+    }));
     socket.on('party_start', handle((room, game, person, { groups, variant, roundSeconds = DEFAULT_ROUND_SECONDS, fee, layers, requiredLayers }) => {
+      if (game.mode === BLACKJACK || game.mode === BLACKJACK_TABLE) return '请在牌桌上报名或下注';
       if (game.mode === ALARM) return '四人确认入场后自动开桌';
       if (person !== room.host) return '仅主持人可开始游戏';
       if (!canStart(game)) return '当前游戏还在进行中';
@@ -572,6 +620,7 @@ export function createPartyGames(io, findClient) {
     if (person) {
       for (const game of Object.values(games(room))) {
         game.ready?.delete(person.id);
+        if (game.mode === BLACKJACK || game.mode === BLACKJACK_TABLE) continue;
         if (!occupiesSeat(person, game)) game.ids.delete(person.id);
       }
     }
