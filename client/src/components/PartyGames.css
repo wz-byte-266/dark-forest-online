@@ -181,6 +181,11 @@
 .stairs-layer { display: grid; gap: .1rem; font-variant-numeric: tabular-nums; }
 .stairs-layer strong { color: var(--party-accent); font-size: .82rem; }
 .stairs-steps button[data-bomb="true"] { background: rgb(184 46 57 / .35); }
+.stairs-hand { display: grid; gap: .45rem; }
+.stairs-hand label, .stairs-hand [role="status"] { font-size: .85rem; }
+.stairs-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .35rem; }
+.stairs-cards button { display: grid; gap: .2rem; align-content: start; text-align: left; }
+.stairs-cards button span { font-size: .78rem; }
 .party-stage, .party-roster, .party-guesses {
   display: flex;
   flex-direction: column;
