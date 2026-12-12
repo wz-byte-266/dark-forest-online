@@ -205,7 +205,6 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   gap: 1rem;
 }
-.blackjack-bids { margin: 0; padding-inline-start: 1.25rem; }
 .blackjack-bid-form { flex-wrap: wrap; align-items: end; }
 .blackjack-bid-form label { display: grid; gap: .25rem; font-size: .85rem; }
 .blackjack-bid-form input, .blackjack-bid-form select { padding: .3rem .45rem; }
@@ -332,7 +331,7 @@
   margin-top: .25rem;
   border-radius: .4rem;
 }
-.alarm-side > .party-roster { max-height: 15dvh; overflow: auto; }
+.alarm-side > .party-roster, .blackjack-side > .party-roster { max-height: 15dvh; overflow: auto; }
 .bomb-stage { overflow: auto; overflow-wrap: anywhere; }
 .bomb-range { color: var(--party-accent); font-size: clamp(1.8rem, 5vw, 3rem); font-weight: 750; }
 .bomb-form { flex-wrap: wrap; align-items: flex-end; }

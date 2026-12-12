@@ -75,7 +75,7 @@ export function createPartyGames(io, findClient) {
         mode: ALARM, ids: new Set(), ready: new Set(), words: [], alarm: null, messages: [], fee: DEFAULT_ALARM_FEE,
       };
       room.partyGames[STAIRS] = { mode: STAIRS, ids: new Set(), words: [], stairs: null, messages: [] };
-      room.partyGames[BLACKJACK_TABLE] = { mode: BLACKJACK_TABLE, ids: new Set(), words: [], table: null };
+      room.partyGames[BLACKJACK_TABLE] = { mode: BLACKJACK_TABLE, ids: new Set(), words: [], table: null, messages: [] };
     }
     return room.partyGames;
   }
@@ -121,6 +121,7 @@ export function createPartyGames(io, findClient) {
       ...(game?.mode === BLACKJACK_TABLE ? {
         blackjackTable: tableView(game.table, person.id),
         blackjackTableRules: TABLE_RULES,
+        blackjackMessages: game.messages,
       } : {}),
       ...(game?.mode === STAIRS ? {
         stairs: stairsView(game.stairs, person.id),
@@ -333,6 +334,12 @@ export function createPartyGames(io, findClient) {
       if (game.mode !== BLACKJACK_TABLE) return '请先进入 21 点叫庄桌';
       return tableAction(game.table, person.id, payload, () => publish(room));
     }));
+    socket.on('party_blackjack_table_chat', handle((room, game, person, { text }) => {
+      if (game.mode !== BLACKJACK_TABLE) return '请先进入 21 点叫庄桌';
+      if (typeof text !== 'string' || !text.trim()) return '请输入聊天内容';
+      if (text.length > 300) return '发言最多 300 个字符';
+      appendChat(room, game, person, { text: text.trim() });
+    }, { broadcast: false }));
     socket.on('party_start', handle((room, game, person, { groups, variant, roundSeconds = DEFAULT_ROUND_SECONDS, fee, layers, requiredLayers }) => {
       if (game.mode === BLACKJACK_TABLE) return '请在牌桌上报名或下注';
       if (game.mode === ALARM) return '四人确认入场后自动开桌';
