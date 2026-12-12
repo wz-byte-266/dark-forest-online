@@ -111,9 +111,9 @@ export default function DeathStairs({ party, self, connected, isHost, send }) {
           ))}
         </ol>}
         {cannotAffordRepair && <p role="status">可用积分不足，修理需要 {nextLayer + 1} 分。</p>}
-        {stairs?.hand.length > 0 && <section className="stairs-hand" aria-label="你的道具牌">
+        {(stairs?.hand.length > 0 || stairs?.usedCard) && <section className="stairs-hand" aria-label="你的道具牌">
           <div className="party-stage-heading">
-            <strong>你的道具牌</strong><span>{stairs.usedCard ? '本轮已出牌' : '每轮可用一张'}</span>
+            <strong>你的道具牌 · 剩余 {stairs.hand.length} 张</strong><span>{stairs.usedCard ? '本轮已出牌' : '每轮可用一张'}</span>
           </div>
           {myTurn && stairs.peekSide !== null && <span role="status">透视结果：第 {nextLayer + 1} 层{SIDES[stairs.peekSide]}有雷。</span>}
           {myTurn && !stairs.usedCard && stairs.hand.some(({ id }) => id === 'swap') && swapTargets.length > 0 &&
@@ -127,7 +127,7 @@ export default function DeathStairs({ party, self, connected, isHost, send }) {
               const unavailable = id === 'swap' ? !targetId : id === 'repair' ? !revealed : revealed;
               return <button key={id} type="button" disabled={!myTurn || Boolean(stairs.usedCard) || unavailable}
                 onClick={() => useCard(id)}>
-                <strong>{name}{stairs.usedCard === id ? ' · 已使用' : ''}</strong>
+                <strong>{name}</strong>
                 <span>{description}</span>
               </button>;
             })}
@@ -143,7 +143,7 @@ export default function DeathStairs({ party, self, connected, isHost, send }) {
         </div>}
         <details>
           <summary>玩法</summary>
-          <p>主持人一同入场。每轮开始时，仍在场的玩家重新随机排序，并各自获得三张道具牌，替换上一轮的手牌。轮到你时可以先使用一张牌，再走一层或兑现。使用换位牌后，由对方立即行动，你稍后在对方原来的顺位行动。每次行动限时 {turnSeconds} 秒。</p>
+          <p>主持人一同入场。每人开局随机获得三张道具牌，整局不补发。每轮开始时，仍在场的玩家重新随机排序。轮到你时可以先使用一张牌，再走一层或兑现。使用换位牌后，由对方立即行动，你稍后在对方原来的顺位行动。每次行动限时 {turnSeconds} 秒。</p>
           <p>每层左右各一砖。通过主持人设定的层数后，轮到你时可以按当前倍率兑现入场积分。若设为总层数，须走到终点。</p>
           <p>入场费在开局时计入奖池。踩雷出局时，入场费留在奖池，可用积分保留。地图只公开炸毁的砖，走旁边的砖需按层数支付修理积分。主持人使用无限积分，仍按规则向奖池缴纳入场费和修理费。首先到达终点的玩家获得倍率积分和向下取整的一半奖池，余下归系统。此时仍在阶梯上的玩家结束本局。</p>
         </details>

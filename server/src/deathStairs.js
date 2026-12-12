@@ -30,7 +30,7 @@ function beginRound(match, publish) {
   match.round++;
   match.order = shuffle(match.players.filter(({ status }) => status === 'playing'));
   for (const player of match.order) {
-    match.hands.set(player.id, { cards: shuffle(Object.keys(CARDS)).slice(0, 3), used: null });
+    match.hands.get(player.id).used = null;
   }
   beginTurn(match, 0, publish);
 }
@@ -70,7 +70,10 @@ export function startStairs(game, roster, hostId, { fee, layers, requiredLayers 
   if (!holdGameEntryFees(id, deposits)) return SAVE_ERROR;
   const match = {
     id, hostId, fee, requiredLayers, players, deposits, pool: fee * players.length, result: null,
-    round: 0, hands: new Map(),
+    round: 0,
+    hands: new Map(players.map(({ id }) => [
+      id, { cards: shuffle(Object.keys(CARDS)).slice(0, 3), used: null },
+    ])),
     steps: Array.from({ length: layers }, () => ({ bomb: randomInt(2), revealed: false })),
   };
   game.stairs = match;
@@ -133,6 +136,7 @@ function useCard(match, player, card, targetId, publish) {
     [match.order[match.index], match.order[target]] = [match.order[target], match.order[match.index]];
     beginTurn(match, match.index, publish);
   }
+  hand.cards.splice(hand.cards.indexOf(card), 1);
   hand.used = card;
 }
 
