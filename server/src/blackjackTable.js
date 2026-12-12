@@ -37,6 +37,7 @@ function settle(round, publish) {
   }
   dealer.net = -round.players.reduce((sum, player) => sum + (player === dealer ? 0 : player.net), 0);
   for (const player of round.players) {
+    if (player.isHost) continue;
     const refund = player.deposit + Math.min(0, player.net);
     if (refund) awards.push({ nickname: player.nickname, points: refund, earned: false });
     if (player.net > 0) awards.push({ nickname: player.nickname, points: player.net });
@@ -95,8 +96,8 @@ function dealRound(round, online, publish) {
   const eligible = candidates.filter((candidate) => {
     const others = roster.filter((player) => player !== candidate);
     const reserve = others.reduce((sum, { bet }) => sum + bet * multiplier * 1.5, 0);
-    return getPointsBalance(candidate.nickname) >= reserve
-      && others.every(({ nickname, bet }) => getPointsBalance(nickname) >= bet * multiplier);
+    return (candidate.isHost || getPointsBalance(candidate.nickname) >= reserve)
+      && others.every(({ nickname, bet, isHost }) => isHost || getPointsBalance(nickname) >= bet * multiplier);
   });
   if (!eligible.length) return cancel('积分不足以覆盖倍率后的下注或庄家赔付，本轮已取消');
   const dealer = eligible[randomInt(eligible.length)];
@@ -109,7 +110,7 @@ function dealRound(round, online, publish) {
       : stake;
     return { ...entry, stake, deposit, cards: [], done: false };
   });
-  const deposits = round.players.map(({ nickname, deposit }) => ({ nickname, points: deposit }));
+  const deposits = round.players.filter(player => !player.isHost).map(({ nickname, deposit }) => ({ nickname, points: deposit }));
   if (!holdGameEntryFees(round.id, deposits)) return cancel('积分锁定失败，本轮已取消');
   round.deck = dealDeck();
   for (let i = 0; i < 2; i += 1) {
@@ -122,7 +123,7 @@ function dealRound(round, online, publish) {
   else startTurns(round, 'players', publish);
 }
 
-export function submitBid(game, person, { id, bet, bid }, online, publish) {
+export function submitBid(game, person, { id, bet, bid }, isHost, online, publish) {
   let round = game.table;
   if ((round?.id ?? null) !== id) return '牌桌已更新，请重新确认';
   if (round && !['bidding', 'finished', 'cancelled'].includes(round.phase)) return '本轮正在进行';
@@ -130,7 +131,7 @@ export function submitBid(game, person, { id, bet, bid }, online, publish) {
   const { minBet, maxBet, maxBid, biddingSeconds } = TABLE_RULES;
   if (!Number.isInteger(bet) || bet < minBet || bet > maxBet || bet % 2) return '请填写 2–100 的偶数积分';
   if (!Number.isInteger(bid) || bid < 0 || bid > maxBid) return '请选择有效叫庄倍率';
-  if (getPointsBalance(person.nickname) < bet) return '积分不足';
+  if (!isHost && getPointsBalance(person.nickname) < bet) return '积分不足';
   if (round?.phase !== 'bidding') {
     round = { id: randomUUID(), phase: 'bidding', entries: new Map() };
     game.table = round;
@@ -140,7 +141,7 @@ export function submitBid(game, person, { id, bet, bid }, online, publish) {
   if ([...round.entries.values()].some((entry) => entry.id !== person.id && entry.account === account)) {
     return '该积分账户已在本桌报名';
   }
-  round.entries.set(person.id, { id: person.id, nickname, account, bet, bid });
+  round.entries.set(person.id, { id: person.id, nickname, account, bet, bid, isHost });
   if (round.entries.size >= 2 && !round.timer) {
     schedule(round, biddingSeconds, () => {
       dealRound(round, online, publish);

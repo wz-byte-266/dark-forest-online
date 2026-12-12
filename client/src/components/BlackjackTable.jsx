@@ -30,6 +30,7 @@ function Hand({ title, cards, total }) {
 export default function BlackjackTable({ party, self, connected, send }) {
   const { blackjackTable: round, blackjackTableRules: rules, blackjackMessages = [], members = [], balance } = party;
   const [bet, setBet] = useState('10');
+  const insufficientBalance = balance !== '∞' && Number(bet) > balance;
   const [bid, setBid] = useState('0');
   const [seconds, setSeconds] = useState(0);
   const [pending, setPending] = useState(false);
@@ -117,12 +118,12 @@ export default function BlackjackTable({ party, self, connected, send }) {
                 {Array.from({ length: rules.maxBid }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1} 倍</option>)}
               </select>
             </label>
-            <button type="submit" disabled={!connected || pending || Number(bet) > balance}>
+            <button type="submit" disabled={!connected || pending || insufficientBalance}>
               {myBid && phase === 'bidding' ? '更新报名' : '报名本轮'}
             </button>
             {myBid && phase === 'bidding' && <button type="button" disabled={!connected || pending}
               onClick={() => request('party_blackjack_table_bid', { withdraw: true })}>撤回</button>}
-            {Number(bet) > balance && <span className="party-muted">积分不足</span>}
+            {insufficientBalance && <span className="party-muted">积分不足</span>}
           </form>
         )}
         {error && <p role="alert">{error}</p>}

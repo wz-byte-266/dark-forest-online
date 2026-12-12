@@ -110,7 +110,7 @@ export function createPartyGames(io, findClient) {
       ])),
       members: game ? members(room, game).filter((member) => occupiesSeat(member, game))
         .map(({ id, nickname, connected }) => ({ id, nickname, connected })) : [],
-      balance: person === room.host && game?.mode !== BLACKJACK_TABLE ? '∞' : getPointsBalance(person.nickname),
+      balance: person === room.host ? '∞' : getPointsBalance(person.nickname),
       canStart: game ? canStart(game) : false,
       canEnd: Boolean(game && canEnd(game) && person === room.host),
       endedByHost: Boolean(game?.endedByHost),
@@ -328,7 +328,7 @@ export function createPartyGames(io, findClient) {
         withdrawBid(game, person.id);
         return;
       }
-      return submitBid(game, person, payload, () => onlineMembers(room, game), () => publish(room));
+      return submitBid(game, person, payload, person === room.host, () => onlineMembers(room, game), () => publish(room));
     }));
     socket.on('party_blackjack_table_action', handle((room, game, person, payload) => {
       if (game.mode !== BLACKJACK_TABLE) return '请先进入 21 点叫庄桌';
