@@ -7,6 +7,7 @@ import { Server } from 'socket.io';
 import cors from 'cors';
 import { createPartyGames } from './partyGames.js';
 import { tsImport } from 'tsx/esm/api';
+import { registerNovelAI } from './novelAI.js';
 import { nsfwWallpaperCacheDir, populateNsfwWallpaperCache } from './nsfwWallpaperCache.js';
 
 import { STAR_ADJACENCY, STAR_METADATA } from './constants.js';
@@ -281,6 +282,13 @@ function broadcastRoomState(room) {
 
 io.on('connection', (socket) => {
   party.register(socket);
+  registerNovelAI(socket, () => {
+    const id = socketToRoom.get(socket.id);
+    if (!id) return null;
+    const room = getOrCreateRoom(id);
+    const client = findClientBySocket(room, socket.id);
+    return client && { room, nickname: client.entity.nickname, role: client.role };
+  }, party.publish);
   socket.on('join_room', (payload = {}, cb) => {
     const { roomId = 'default', sessionId, nickname, role, password } = payload || {};
     const cleanRoomId = (roomId || 'default').trim() || 'default';

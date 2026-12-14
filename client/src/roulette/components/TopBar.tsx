@@ -13,6 +13,7 @@ import { CardDef, ClientRoomState } from '../types';
 interface TopBarProps {
   room: ClientRoomState;
   onBack: () => void;
+  onDrawImage: () => void;
   onOpenRules: () => void;
   onToggleHostConsole?: () => void;
   showHostConsole?: boolean;
@@ -29,6 +30,7 @@ const PHASE_LABELS: Record<ClientRoomState['phase'], string> = {
 export const TopBar: React.FC<TopBarProps> = ({
   room,
   onBack,
+  onDrawImage,
   onOpenRules,
   onToggleHostConsole,
   showHostConsole,
@@ -85,6 +87,9 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         {/* Center: Phase */}
         <div className="flex items-center gap-2">
+          <button type="button" onClick={onDrawImage} className="rounded-lg border border-amber-500/30 bg-inset px-2.5 py-1 text-xs font-bold text-amber-900">
+            文生图
+          </button>
           <span
             className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${
               room.phase === 'bidding'

@@ -6,7 +6,10 @@ echo ==========================================
 echo   代号：黑暗森林 - 一键启动脚本
 echo ==========================================
 
-if not exist "server\node_modules\tsx\package.json" (
+set "installServer="
+if not exist "server\node_modules\tsx\package.json" set "installServer=1"
+if not exist "server\node_modules\fflate\package.json" set "installServer=1"
+if defined installServer (
   echo [1/3] 正在安装服务端依赖...
   cd server
   call npm.cmd install || goto :failed

@@ -17,6 +17,7 @@ import ChatDrawer from './components/ChatDrawer';
 import DanmakuLayer from './components/DanmakuLayer';
 import MusicPlayer from './components/MusicPlayer';
 import StatsModal from './components/StatsModal';
+import NovelAI from './components/NovelAI';
 import NsfwWallpaper from './components/NsfwWallpaper';
 import { NSFW_WALLPAPER_BY_ID } from './data/nsfwWallpapers';
 import PartyGames from './components/PartyGames';
@@ -95,6 +96,7 @@ export default function App() {
   const [showAllianceModal, setShowAllianceModal] = useState(false);
   const [inspectPlayerId, setInspectPlayerId] = useState(null);
   const [showHostConsole, setShowHostConsole] = useState(false);
+  const [showNovelAI, setShowNovelAI] = useState(false);
   const [showRules, setShowRules] = useState(false);
   const [showStats, setShowStats] = useState(false);
   const [statsInitialTab, setStatsInitialTab] = useState('leaderboard');
@@ -463,6 +465,9 @@ export default function App() {
   const renderRoom = (view) => (
     <>
       {wallpaper}
+      <NovelAI key={JSON.stringify([gameState.roomId, playerNickname])}
+        open={showNovelAI} onClose={() => setShowNovelAI(false)} host={isHost}
+        previewing={!!previewCosmetics} connected={isConnected} />
       {view}
       <MusicPlayer
         key={gameState.roomId}
@@ -478,6 +483,7 @@ export default function App() {
   if (showRoulette) {
     return renderRoom(
       <Roulette
+        onDrawImage={() => setShowNovelAI(true)}
         key={`${gameState.roomId}:${gameState.self.id}`}
         onBack={() => {
           setShowRoulette(false);
@@ -516,6 +522,7 @@ export default function App() {
           }}
           onSettings={() => setShowBlurSettings(true)}
           onShop={() => openStatsModal('shop')}
+          onDrawImage={() => setShowNovelAI(true)}
           approval={isHost ? {
             requests: gameState.pendingRequests ?? [],
             enabled: gameState.requireApproval,
@@ -619,7 +626,7 @@ export default function App() {
       }}
     >
       {settingsModal}
-      <nav aria-label="返回聚会大厅" className="relative z-[45] shrink-0 self-start">
+      <nav aria-label="返回聚会大厅" className="relative z-[45] shrink-0 self-start flex gap-2">
         <button
           type="button"
           className="df-game-header flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-cyan-100 hover:text-white cursor-pointer"
@@ -627,6 +634,8 @@ export default function App() {
         >
           <ArrowLeft className="h-3.5 w-3.5" /> 返回大厅
         </button>
+        <button className="df-game-header rounded-lg px-3 text-xs text-cyan-100 cursor-pointer"
+          onClick={() => setShowNovelAI(true)}>文生图</button>
       </nav>
       {/* 移动端竖屏顶部：状态栏 + 全部其他玩家横向滑动条 */}
       <div className="flex md:hidden flex-col gap-1 shrink-0">

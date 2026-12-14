@@ -370,7 +370,7 @@ function GameSetup({ groups, roundSeconds, send, onClose }) {
 }
 
 export default function PartyGames({
-  party, self, roomId, connected, select, send, blur, onSettings, onShop, approval,
+  party, self, roomId, connected, select, send, blur, onSettings, onShop, onDrawImage, approval,
 }) {
   const { mode, round, members = [], counts = {}, balance = 0, canStart, canEnd, endedByHost, remainingWords } = party ?? {};
   const [countdown, setCountdown] = useState(null);
@@ -443,6 +443,7 @@ export default function PartyGames({
           {approval && <button type="button" onClick={() => send('party_get_word_bank', {}, ({ groups }) => setWordBank(groups))}>
             <BookPlus size={15} /> 题库
           </button>}
+          <button type="button" onClick={onDrawImage}><Sparkles size={16} /> 文生图</button>
           <button type="button" onClick={onShop}><ShoppingBag size={16} /> {balance} 积分 · 装扮</button>
           <button type="button" onClick={onSettings} title="毛玻璃设置" aria-label="毛玻璃设置"><Settings2 size={17} /></button>
         </div>

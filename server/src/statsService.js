@@ -7,7 +7,7 @@ import { NSFW_WALLPAPERS } from '../../client/src/data/nsfwWallpapers.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const STATS_FILE = process.env.STATS_FILE
+export const STATS_FILE = process.env.STATS_FILE
   ? path.resolve(process.env.STATS_FILE)
   : path.resolve(__dirname, '../data/stats.json');
 const CHECK_IN_REWARD = 10;
@@ -491,6 +491,7 @@ function ensureStoreShape(raw) {
     },
     players: raw.players && typeof raw.players === 'object' ? raw.players : {},
     bombDeposits: raw.bombDeposits ?? {},
+    dailyDrawings: raw.dailyDrawings,
     recentMatches: Array.isArray(raw.recentMatches) ? raw.recentMatches.slice(0, 30) : [],
   };
 }
@@ -527,11 +528,12 @@ function saveStore(nextStore = store) {
   }
 }
 
-function persistShopRecord(record, bombDeposits = store.bombDeposits) {
+function persistShopRecord(record, bombDeposits = store.bombDeposits, dailyDrawings = store.dailyDrawings) {
   const nextStore = {
     ...store,
     players: { ...store.players, [record.key]: record },
     bombDeposits,
+    dailyDrawings,
   };
   if (!saveStore(nextStore)) return false;
   store = nextStore;
@@ -620,6 +622,35 @@ function getCheckInStatus(record, now) {
     reward: CHECK_IN_REWARD,
     refreshInMs: DAY_MS - beijingTime % DAY_MS,
   };
+}
+
+export function drawingBalance(nickname, now = Date.now()) {
+  const key = nickname.trim().toLowerCase();
+  const record = Object.hasOwn(store.players, key) ? store.players[key] : null;
+  const { date, refreshInMs } = getCheckInStatus(record, now);
+  const used = record?.drawing?.date === date ? record.drawing.used : 0;
+  return { date, refreshInMs, used, points: record?.points ?? 0 };
+}
+
+export function roomDrawingCount(roomId, date) {
+  const daily = store.dailyDrawings;
+  return daily?.date === date && Object.hasOwn(daily.rooms, roomId) ? daily.rooms[roomId] : 0;
+}
+
+// Charge and update both daily counters in the same atomic write.
+export function payForDrawing(nickname, { limit, roomId, roomLimit }, now = Date.now()) {
+  const { date, used, points } = drawingBalance(nickname, now);
+  const count = roomDrawingCount(roomId, date);
+  if (roomLimit != null && count >= roomLimit) return '本房间今日生图次数已用完';
+  if (used >= limit) return '今日次数已用完';
+  if (points < 1) return '积分不足';
+  const record = store.players[nickname.trim().toLowerCase()];
+  const rooms = store.dailyDrawings?.date === date ? store.dailyDrawings.rooms : {};
+  const daily = { date, rooms: { ...rooms, [roomId]: count + 1 } };
+  const updated = { ...record, points: points - 1, drawing: { date, used: used + 1 } };
+  if (!persistShopRecord(updated, store.bombDeposits, daily)) {
+    return '积分保存失败';
+  }
 }
 
 export function claimDailyCheckIn(nickname, now = Date.now()) {

@@ -1,3 +1,4 @@
+import { NovelSettings } from './NovelAI';
 import { useState, useEffect } from 'react';
 import { Radio, ShieldAlert, Trophy, X, Users, ArrowRightLeft, Pencil, KeyRound, BookOpen, Building2 } from 'lucide-react';
 
@@ -623,6 +624,7 @@ export function HostConsoleModal({
               </p>
             )}
           </section>
+          <NovelSettings />
           <HostBotPanel gameState={gameState} onConfigure={onConfigureBot} onConfigureApi={onConfigureBotApi} onRemove={onRemoveBot} />
           {/* 突发事件调度（下轮生效） */}
           <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-3">

@@ -2,7 +2,8 @@
 Write-Host "  代号：黑暗森林 - 一键启动脚本" -ForegroundColor Cyan
 Write-Host "==========================================" -ForegroundColor Cyan
 
-if (-not (Test-Path "server\node_modules\tsx\package.json")) {
+if (-not (Test-Path "server\node_modules\tsx\package.json") -or
+    -not (Test-Path "server\node_modules\fflate\package.json")) {
   Write-Host "[1/3] 正在安装服务端依赖..." -ForegroundColor Yellow
   Push-Location server
   npm.cmd install

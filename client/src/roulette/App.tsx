@@ -10,7 +10,7 @@ import { HostConsole } from './components/HostConsole';
 import { ChatPanel, ChatTab } from './components/ChatPanel';
 import { GameOverModal, RulesModal, SpecialChoiceModal } from './components/Modals';
 
-export function App({ onBack }: { onBack: () => void }) {
+export function App({ onBack, onDrawImage }: { onBack: () => void; onDrawImage: () => void }) {
   const [room, setRoom] = useState<ClientRoomState | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -167,6 +167,7 @@ export function App({ onBack }: { onBack: () => void }) {
   return (
     <div className="roulette-table h-full overflow-y-auto bg-canvas text-slate-950 flex flex-col">
       <TopBar
+        onDrawImage={onDrawImage}
         room={room}
         onBack={onBack}
         onOpenRules={() => setShowRules(true)}
