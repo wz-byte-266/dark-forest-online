@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bomb, BookPlus, Brush, Coins, Eraser, Flag, MessageCircle, Settings2, ShoppingBag, Sparkles, Undo2 } from 'lucide-react';
 import { socket } from '../socket';
+import { DRAW_PALETTE as PALETTE } from '../data/drawPalette';
 import NumberBomb from './NumberBomb';
 import AlarmCards from './AlarmCards';
 import DeathStairs from './DeathStairs';
@@ -14,10 +15,6 @@ const TITLES = {
 };
 const SEAT_LIMITS = { alarm: 4, blackjackTable: 7 };
 const PARTY_TEXT_COLOR_KEY = 'dark_forest_party_text_color';
-const PALETTE = [
-  ['深蓝', '#172033'], ['红', '#dc2626'], ['橙', '#ea580c'],
-  ['绿', '#16a34a'], ['蓝', '#2563eb'], ['紫', '#9333ea'],
-];
 const WIDTH = 1000;
 const HEIGHT = 600;
 

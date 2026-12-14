@@ -6,6 +6,7 @@ import { ALARM_SEATS, DEFAULT_ALARM_FEE, MAX_ALARM_FEE, alarmPrize, alarmView, p
 import { STAIRS_RULES, playStairs, stairsView, startStairs } from './deathStairs.js';
 import { TABLE_RULES, submitBid, withdrawBid, tableAction, tableIsPlaying, tableView } from './blackjackTable.js';
 import { EMOJIS } from '../../client/src/data/emojis.js';
+import { DRAW_PALETTE } from '../../client/src/data/drawPalette.js';
 
 const EMOJI_NAMES = new Set(EMOJIS.map(({ name }) => name));
 const MODES = ['draw', 'say'];
@@ -19,7 +20,7 @@ const DEFAULT_GROUPS = [
   { name: '日常用品', words: ['电风扇', '手电筒', '望远镜', '洗衣机', '保温杯', '日历', '弹簧', '吸尘器', '指南针'] },
   { name: '游戏与生活', words: ['机器人', '冰淇淋', '棉花糖', '乒乓球', '滑板', '稻草人', '万花筒', '不倒翁', '跳绳', '纸飞机', '鸡蛋', '七巧板'] },
 ];
-const COLORS = ['#172033', '#dc2626', '#ea580c', '#16a34a', '#2563eb', '#9333ea'];
+const COLORS = new Set(DRAW_PALETTE.map(([, value]) => value));
 const DEFAULT_ROUND_SECONDS = 60;
 const MAX_ROUND_SECONDS = 3600;
 const RESULTS_MS = 3_000;
@@ -566,7 +567,7 @@ export function createPartyGames(io, findClient) {
         && value.every((coordinate) => Number.isFinite(coordinate) && coordinate >= 0 && coordinate <= 1);
       const lines = segments === undefined ? [[from, to]] : segments;
       if (typeof strokeId !== 'string' || strokeId.length > 40 || !strokeId.length
-        || !(color === 'eraser' || COLORS.includes(color))
+        || !(color === 'eraser' || COLORS.has(color))
         || !Array.isArray(lines) || !lines.length || lines.length > 64
         || !lines.every((line) => Array.isArray(line) && line.length === 2 && line.every(point))
         || (segments !== undefined && (typeof batchId !== 'string' || batchId.length > 64))) return '画笔数据无效';
